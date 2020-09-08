@@ -24,6 +24,43 @@ import imaging_sonar_calibration
 import imaging_sonar_calibration.calibration
 import imaging_sonar_msgs.msg
 
+class EnterPointDialog(QtWidgets.QDialog):
+    def __init__(self, point_cb):
+        super(EnterPointDialog, self).__init__()
+        # This callback will be called with the label that should be removed
+        self.setWindowTitle("Select Label")
+        self.point_cb = point_cb
+        self.setup_layout()
+
+    def setup_layout(self):
+        text_label = QtWidgets.QLabel("Label:")
+        self.text_edit = QtWidgets.QLineEdit()
+        ok_button = QtWidgets.QPushButton("OK")
+        ok_button.clicked.connect(self.handle_ok)
+        cancel_button = QtWidgets.QPushButton("Cancel")
+        cancel_button.clicked.connect(self.handle_cancel)
+
+        text_row = QtWidgets.QHBoxLayout()
+        text_row.addWidget(text_label)
+        text_row.addWidget(self.text_edit)
+
+        button_row = QtWidgets.QHBoxLayout()
+        button_row.addWidget(ok_button)
+        button_row.addWidget(cancel_button)
+
+        layout = QtWidgets.QVBoxLayout()
+        layout.addLayout(text_row)
+        layout.addLayout(button_row)
+        self.setLayout(layout)
+
+    def handle_cancel(self):
+        # DO nothing, just close the window
+        self.done(0)
+
+    def handle_ok(self):
+        self.point_cb(self.text_edit.text())
+        self.done(0)
+
 
 class SensorWindow(QtWidgets.QMainWindow):
     def __init__(self, outdir, bagfile):
@@ -130,7 +167,10 @@ class SensorWindow(QtWidgets.QMainWindow):
         self.polar_sonar_fig = matplotlib.figure.Figure(figsize=(5,3))
         self.polar_sonar_ax = self.polar_sonar_fig.add_axes([0,0,1,1], polar=True)
         #self.polar_sonar_ax.axis('off')
+        # TODO: Actually make this work ... I tried to use set_array on the pcolormesh,
+        # but it had weird artifacts, so I gave up on it. It's SLOW.
         self.polar_sonar_artist = None
+        self.polar_sonar_labels_artist = None
         self.polar_sonar_canvas = FigureCanvas(self.polar_sonar_fig)
 
         self.sonar_image_fig = matplotlib.figure.Figure(figsize=(5,3))
@@ -138,6 +178,7 @@ class SensorWindow(QtWidgets.QMainWindow):
         self.sonar_image_ax.axis('off')
         self.sonar_image_artist = None
         self.sonar_image_canvas = FigureCanvas(self.sonar_image_fig)
+        self.sonar_image_canvas.mpl_connect('button_press_event', self.handle_sonar_click)
 
         # col1 = QtWidgets.QVBoxLayout()
         # col1_label = QtWidgets.QLabel("Drawn Sonar Image")
@@ -191,12 +232,17 @@ class SensorWindow(QtWidgets.QMainWindow):
         self.skip_button = QtWidgets.QPushButton("Skip")
         self.skip_button.clicked.connect(self.handle_skip_button)
 
+        # Remove labels
+        self.remove_label_button = QtWidgets.QPushButton("Remove Label")
+        self.remove_label_button.clicked.connect(self.handle_remove_label_button)
+
         self.button_row.addWidget(self.next_button)
         self.button_row.addWidget(self.next10_button)
         self.button_row.addWidget(self.good_button)
         self.button_row.addWidget(self.next_good_button)
         self.button_row.addWidget(self.prev_good_button)
         self.button_row.addWidget(self.skip_button)
+        self.button_row.addWidget(self.remove_label_button)
 
         ###################
 
@@ -357,6 +403,39 @@ class SensorWindow(QtWidgets.QMainWindow):
         self.handle_next_button()
 
 
+    def handle_remove_label_button(self):
+        dialog = EnterPointDialog(self.remove_point)
+        dialog.exec_()
+
+    def remove_point(self, text):
+        # TODO: Actually look for point in the list and remove it / redraw
+        if self.current_timestamp in self.sonar_labels:
+            label = text.strip().upper()
+            # Technically, pop doesn't require checking if the dict contains
+            # the key, but we only want to redraw if necessary.
+            if label in self.sonar_labels[self.current_timestamp]:
+                self.sonar_labels[self.current_timestamp].pop(label, None)
+                self.save_state()
+                self.update_plots()
+
+    def handle_sonar_click(self, event):
+        dialog = EnterPointDialog(lambda x, event=event: self.add_point(event, x))
+        dialog.exec_()
+
+    def add_point(self, event, text):
+        # TODO: Add validation for text
+        label = text.strip().upper()
+        if label not in self.sonar_coords.keys():
+            print("Cannot add point {}; not valid label".format(label))
+
+        if self.current_timestamp not in self.sonar_labels:
+            self.sonar_labels[self.current_timestamp] = {}
+
+        self.sonar_labels[self.current_timestamp][label] = (event.xdata, event.ydata)
+        self.save_state()
+        self.update_plots()
+
+
     def update_plots(self):
         print("Showing sonar data at timestamp: {}".format(self.current_timestamp))
         self.timestamp_label.setText("Sonar timestamp: {}".format(self.current_timestamp))
@@ -420,7 +499,9 @@ class SensorWindow(QtWidgets.QMainWindow):
         else:
             self.sonar_image_artist.set_data(si_data)
 
+
         theta,radius = numpy.meshgrid(self.sonar_image.azimuth_angles, self.sonar_image.ranges)
+        self.polar_sonar_ax.cla()
         if self.polar_sonar_artist is None:
             self.polar_sonar_ax.pcolormesh(
                 numpy.pi/2 - theta, radius, si_data, cmap='inferno', vmin=0, vmax=128)
@@ -432,6 +513,18 @@ class SensorWindow(QtWidgets.QMainWindow):
             # TODO: This updated the image, but with weird artifacts.
             self.polar_sonar_artist.set_array(si_data.flatten())
 
+        if self.current_timestamp in self.sonar_labels:
+            points = self.sonar_labels[self.current_timestamp]
+            labels = list(points.keys())
+
+            # I'm sure there's a better way to do this, but I'm blanking on it
+            angles = numpy.array([numpy.pi/2 - numpy.radians(nn) for nn, _ in points.values()])
+            ranges = numpy.array([nn for _, nn in points.values()])
+            print("angles: {}".format(angles))
+            print("ranges: {}".format(ranges))
+            self.polar_sonar_ax.plot(angles, ranges, '.', color='white', markersize=1)
+            for label, theta, rr in zip(labels, angles, ranges):
+                self.polar_sonar_ax.text(theta, rr, label, color='red')
 
         #####################3
         # Force all relevant figures to redraw
@@ -496,6 +589,9 @@ if __name__ == "__main__":
         print("Could not create directory: {}".format(args.outdir))
         print("")
         raise(ex)
+
+    import signal
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
 
     app = QtWidgets.QApplication(sys.argv)
     window = SensorWindow(args.outdir, args.bagfile)
