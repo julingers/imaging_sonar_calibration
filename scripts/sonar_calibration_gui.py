@@ -297,6 +297,33 @@ class SensorWindow(QtWidgets.QMainWindow):
 
         self.save_state()
 
+    def load_from_timestamp(self, timestamp):
+        camera_filename = "{}/{}_camera.png".format(self.outdir, timestamp)
+        sonar_filename = "{}/{}_sonar.bin".format(self.outdir, timestamp)
+
+        try:
+            camera_data = cv2.imread(camera_filename)
+        except Exception as ex:
+            print("Could not load camera data for timestamp: {}, file: {}".format(timestamp, camera_filename))
+            print(ex)
+            return
+
+        try:
+            with open(sonar_filename, 'rb', buffering=0) as fp:
+                sonar_image = imaging_sonar_msgs.msg.SonarImage()
+                data = fp.readall()
+                sonar_image.deserialize(data)
+        except Exception as ex:
+            print("Could not load sonar data for timestamp: {}, file: {}".format(timestamp, sonar_filename))
+            print(ex)
+            return
+
+        # Both reads succeeded, so we can set data!
+        self.current_timestamp = timestamp
+        self.camera_data = camera_data
+        self.sonar_image = sonar_image
+
+
     def handle_next_good_button(self):
         # TODO: Need to figure out how to update the view based on loaded sonar/camera,
         #    rather than obtained from bag file
@@ -308,32 +335,8 @@ class SensorWindow(QtWidgets.QMainWindow):
         next_timestamp = numpy.min(ts_array[future_idxs])
         dt = next_timestamp - self.current_timestamp
         print("handle_next_good_button. dt = {}. Curr time: {}, next good: {}".format(dt, self.current_timestamp, next_timestamp))
-        # TODO: Try to load camera and sonar data; if successful, set timestamp + self.camera_data + self.sonar_image
-        camera_filename = "{}/{}_camera.png".format(self.outdir, next_timestamp)
-        sonar_filename = "{}/{}_sonar.bin".format(self.outdir, next_timestamp)
-        try:
-            camera_data = cv2.imread(camera_filename)
-        except Exception as ex:
-            print("Could not load camera data for timestamp: {}, file: {}".format(next_timestamp, camera_filename))
-            print(ex)
-            return
-        try:
-            with open(sonar_filename, 'rb', buffering=0) as fp:
-                # pickle.load(fp)
-                sonar_image = imaging_sonar_msgs.msg.SonarImage()
-                data = fp.readall()
-                print(data)
-                print(len(data))
-                sonar_image.deserialize(data)
 
-        except Exception as ex:
-            print("Could not load sonar data for timestamp: {}, file: {}".format(next_timestamp, sonar_filename))
-            print(ex)
-            return
-        # Both reads succeeded, so we can set data!
-        self.current_timestamp = next_timestamp
-        self.camera_data = camera_data
-        self.sonar_image = sonar_image
+        self.load_from_timestamp(next_timestamp)
         self.update_plots()
 
     def handle_prev_good_button(self):
@@ -345,6 +348,8 @@ class SensorWindow(QtWidgets.QMainWindow):
         prev_timestamp = numpy.max(ts_array[past_idxs])
         dt = self.current_timestamp - prev_timestamp
         print("handle_prev_good_button. dt = {}. Curr time: {}, next good: {}".format(dt, self.current_timestamp, prev_timestamp))
+        self.load_from_timestamp(prev_timestamp)
+        self.update_plots()
 
     def handle_skip_button(self):
         self.skip_timestamps.add(self.current_timestamp)
