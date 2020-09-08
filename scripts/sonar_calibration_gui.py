@@ -23,6 +23,7 @@ from matplotlib.backends.backend_qt5agg import FigureCanvas, NavigationToolbar2Q
 
 import imaging_sonar_calibration
 import imaging_sonar_calibration.calibration
+import imaging_sonar_msgs.msg
 
 
 class SensorWindow(QtWidgets.QMainWindow):
@@ -39,7 +40,7 @@ class SensorWindow(QtWidgets.QMainWindow):
         self.setup_data(bagfile)
 
         # Calls that assume more than one of the setup_* have been called
-        self.show_next_pair()
+        self.handle_next_button()
         self.show_charuco()
 
     def setup_data(self, bagfile):
@@ -48,7 +49,7 @@ class SensorWindow(QtWidgets.QMainWindow):
         self.current_timestamp = None
 
 	    # TODO: Implement the labels part of this
-        self.skip_timestamps, self.sonar_labels = self.load_state()
+        self.good_timestamps, self.skip_timestamps, self.sonar_labels = self.load_state()
 
         # TODO: Make board properties into parameters
         self.aruco_dict, self.charuco_board, self.sonar_coords = self.init_charuco()
@@ -91,7 +92,10 @@ class SensorWindow(QtWidgets.QMainWindow):
         self.annotated_camera_fig = matplotlib.figure.Figure(figsize=(5,3))
         self.annotated_camera_ax = self.annotated_camera_fig.add_axes([0,0,1,1])
         self.annotated_camera_ax.axis('off')
-        self.annotated_camera_artist = None
+        # For now, just using cla for simplicity
+        #self.annotated_camera_artist = None
+        #self.annotated_aruco_artist = None  # Used to plot detected aruco markers
+        #self.annotated_charco_artist = None  # Used to plot the charuco corners
         self.annotated_camera_canvas = FigureCanvas(self.annotated_camera_fig)
 
         col1 = QtWidgets.QVBoxLayout()
@@ -118,11 +122,17 @@ class SensorWindow(QtWidgets.QMainWindow):
 
         self.sonar_row = QtWidgets.QHBoxLayout()
 
-        self.drawn_sonar_fig = matplotlib.figure.Figure(figsize=(5,3))
-        self.drawn_sonar_ax = self.drawn_sonar_fig.add_axes([0,0,1,1])
-        self.drawn_sonar_ax.axis('off')
-        self.drawn_sonar_artist = None
-        self.drawn_sonar_canvas = FigureCanvas(self.drawn_sonar_fig)
+        # self.drawn_sonar_fig = matplotlib.figure.Figure(figsize=(5,3))
+        # self.drawn_sonar_ax = self.drawn_sonar_fig.add_axes([0,0,1,1])
+        # self.drawn_sonar_ax.axis('off')
+        # self.drawn_sonar_artist = None
+        # self.drawn_sonar_canvas = FigureCanvas(self.drawn_sonar_fig)
+
+        self.polar_sonar_fig = matplotlib.figure.Figure(figsize=(5,3))
+        self.polar_sonar_ax = self.polar_sonar_fig.add_axes([0,0,1,1], polar=True)
+        #self.polar_sonar_ax.axis('off')
+        self.polar_sonar_artist = None
+        self.polar_sonar_canvas = FigureCanvas(self.polar_sonar_fig)
 
         self.sonar_image_fig = matplotlib.figure.Figure(figsize=(5,3))
         self.sonar_image_ax = self.sonar_image_fig.add_axes([0,0,1,1])
@@ -130,16 +140,22 @@ class SensorWindow(QtWidgets.QMainWindow):
         self.sonar_image_artist = None
         self.sonar_image_canvas = FigureCanvas(self.sonar_image_fig)
 
+        # col1 = QtWidgets.QVBoxLayout()
+        # col1_label = QtWidgets.QLabel("Drawn Sonar Image")
+        # col1.addWidget(col1_label, stretch=0)
+        # col1.addWidget(self.drawn_sonar_canvas, stretch=1)
+
         col2 = QtWidgets.QVBoxLayout()
-        col2_label = QtWidgets.QLabel("Drawn Sonar Image")
-        col2.addWidget(col2_label)
-        col2.addWidget(self.drawn_sonar_canvas)
+        col2_label = QtWidgets.QLabel("Polar Sonar Image")
+        col2.addWidget(col2_label, stretch=0)
+        col2.addWidget(self.polar_sonar_canvas, stretch=1)
 
         col3 = QtWidgets.QVBoxLayout()
         col3_label = QtWidgets.QLabel("Raw Sonar Image")
-        col3.addWidget(col3_label)
-        col3.addWidget(self.sonar_image_canvas)
+        col3.addWidget(col3_label, stretch=0)
+        col3.addWidget(self.sonar_image_canvas, stretch=1)
 
+        self.sonar_row.addLayout(col1)
         self.sonar_row.addLayout(col2)
         self.sonar_row.addLayout(col3)
 
@@ -154,19 +170,40 @@ class SensorWindow(QtWidgets.QMainWindow):
         self.next10_button = QtWidgets.QPushButton("Next10")
         self.next10_button.clicked.connect(self.handle_next10_button)
 
+        # Mark this image as "good" (saves to disk)
+        # TODO: Buttons to "unmark" good
+        # TODO: Icon to indicate that a given frame has been marked "good"
+        self.good_button = QtWidgets.QPushButton("Mark Good")
+        self.good_button.clicked.connect(self.handle_good_button)
+
+        # Updates the display to the next/prev data that had ben marked "good"
+        # NB: there are two very confusing ways of stepping through the data.
+        # 1) Sequentially, using next/skip/next10
+        # 2) back/fwd through saved frames, using good/next/prev
+        # clicking "next" will always jump you back to whatever comes out of
+        # the bag file next; next/prev good buttons are always relative to
+        # the current timestamp.
+        self.next_good_button = QtWidgets.QPushButton("Next Good")
+        self.next_good_button.clicked.connect(self.handle_next_good_button)
+        self.prev_good_button = QtWidgets.QPushButton("Prev Good")
+        self.prev_good_button.clicked.connect(self.handle_prev_good_button)
+
         # Mark this image pair as unusable (don't show again)
         self.skip_button = QtWidgets.QPushButton("Skip")
         self.skip_button.clicked.connect(self.handle_skip_button)
 
         self.button_row.addWidget(self.next_button)
         self.button_row.addWidget(self.next10_button)
+        self.button_row.addWidget(self.good_button)
+        self.button_row.addWidget(self.next_good_button)
+        self.button_row.addWidget(self.prev_good_button)
         self.button_row.addWidget(self.skip_button)
 
         ###################
 
         self.layout.addLayout(self.header_row)
         self.layout.addLayout(self.camera_row)
-        self.layout.addLayout(self.sonar_row)
+        self.layout.addLayout(self.sonar_row, stretch=1)
         self.layout.addLayout(self.button_row)
 
     def init_charuco(self):
@@ -211,74 +248,179 @@ class SensorWindow(QtWidgets.QMainWindow):
                 horizontalalignment='center', verticalalignment='center')
 
     def handle_next_button(self):
-        self.show_next_pair()
+        try:
+            self.sonar_image, _, _, image_mono = next(self.data_gen)
+            while self.sonar_image.header.stamp.to_sec() in self.skip_timestamps:
+                print("Skipping timestamp: {}".format(self.sonar_image.header.stamp.to_sec()))
+                self.sonar_image, _, _, image_mono = next(self.data_gen)
+        except Exception as ex:
+            print("At end of bagfile!")
+            print(ex)
+        self.current_timestamp = self.sonar_image.header.stamp.to_sec()
+
+        # TODO: Should probably undistort it?
+        self.camera_data = self.bridge.imgmsg_to_cv2(image_mono, "mono8")
+
+        self.update_plots()
 
     def handle_next10_button(self):
         """
         Useful for fast-forwarding through the data.
         """
-        for _ in range(10):
+        # Skip forward 9 frames then handle the next one.
+        # NB -- does not skip additional frames is some of the fast-forwarded
+        #    ones were hand-labeled as "skip"
+        for _ in range(9):
             _ = next(self.data_gen)
-        self.show_next_pair()
+        self.handle_next_button()
+
+    def handle_good_button(self):
+        self.good_timestamps.add(self.current_timestamp)
+        # NB: using the _camera's_ timestamp for both of 'em, for easier playback.
+        camera_filename = "{}/{}_camera.png".format(self.outdir, self.current_timestamp)
+        sonar_filename = "{}/{}_sonar.pkl".format(self.outdir, self.current_timestamp)
+        print("Trying to save data to {}".format(camera_filename))
+        if not os.path.exists(camera_filename):
+            cv2.imwrite(camera_filename, self.camera_data)
+        if not os.path.exists(sonar_filename):
+            with open(sonar_filename, 'wb') as fp:
+                pickle.dump(self.sonar_image, fp)
+
+        self.save_state()
+
+    def handle_next_good_button(self):
+        # TODO: Need to figure out how to update the view based on loaded sonar/camera,
+        #    rather than obtained from bag file
+        ts_array = numpy.array(list(self.good_timestamps))
+        future_idxs, = numpy.where(ts_array > self.current_timestamp)
+        if future_idxs.size == 0:
+            print("No future data has been labeled good")
+            return
+        next_timestamp = numpy.min(ts_array[future_idxs])
+        dt = next_timestamp - self.current_timestamp
+        print("handle_next_good_button. dt = {}. Curr time: {}, next good: {}".format(dt, self.current_timestamp, next_timestamp))
+        # TODO: Try to load camera and sonar data; if successful, set timestamp + self.camera_data + self.sonar_image
+        camera_filename = "{}/{}_camera.png".format(self.outdir, next_timestamp)
+        sonar_filename = "{}/{}_sonar.pkl".format(self.outdir, next_timestamp)
+        try:
+            camera_data = cv2.imread(camera_filename)
+        except Exception as ex:
+            print("Could not load camera data for timestamp: {}, file: {}".format(next_timestamp, camera_filename))
+            print(ex)
+            return
+        try:
+            with open(sonar_filename, 'rb') as fp:
+                sonar_image = pickle.load(fp)
+        except Exception as ex:
+            print("Could not load sonar data for timestamp: {}, file: {}".format(next_timestamp, sonar_filename))
+            print(ex)
+            return
+        # Both reads succeeded, so we can set data!
+        self.current_timestamp = next_timestamp
+        self.camera_data = camera_data
+        self.sonar_image = sonar_image
+
+    def handle_prev_good_button(self):
+        ts_array = numpy.array(list(self.good_timestamps))
+        past_idxs, = numpy.where(ts_array < self.current_timestamp)
+        if past_idxs.size == 0:
+            print("No previous data has been labeled good")
+            return
+        prev_timestamp = numpy.max(ts_array[past_idxs])
+        dt = self.current_timestamp - prev_timestamp
+        print("handle_prev_good_button. dt = {}. Curr time: {}, next good: {}".format(dt, self.current_timestamp, prev_timestamp))
 
     def handle_skip_button(self):
-        # TODO: mark the current timestamp as one that should be skipped...
         self.skip_timestamps.add(self.current_timestamp)
         self.save_state()
-        self.show_next_pair()
+        self.handle_next_button()
 
 
-    def show_next_pair(self):
-        # TODO: properly skip timestamps
-        try:
-            sonar_image, drawn_sonar, _, image_mono = next(self.data_gen)
-            while sonar_image.header.stamp.to_sec() in self.skip_timestamps:
-                print("Skipping timestamp: {}".format(sonar_image.header.stamp.to_sec()))
-                sonar_image, drawn_sonar, _, image_mono = next(self.data_gen)
-        except Exception as ex:
-            print("At end of bagfile!")
-            print(ex)
-
-        self.current_timestamp = sonar_image.header.stamp.to_sec()
+    def update_plots(self):
         print("Showing sonar data at timestamp: {}".format(self.current_timestamp))
         self.timestamp_label.setText("Sonar timestamp: {}".format(self.current_timestamp))
 
         # Plot the camera image
-        # TODO: Should probably undistort it?
-        camera_data = self.bridge.imgmsg_to_cv2(image_mono, "mono8")
         if self.camera_artist is None:
-            self.camera_artist = self.camera_ax.imshow(camera_data, cmap="gray")
+            self.camera_artist = self.camera_ax.imshow(self.camera_data, cmap="gray")
         else:
-            self.camera_artist.set_data(camera_data)
+            self.camera_artist.set_data(self.camera_data)
+
+        # Plot the detected corners
+        # TODO: replace CLA with artists...
+        self.annotated_camera_ax.cla()
+        self.annotated_camera_ax.axis('off')
+        self.annotated_camera_ax.imshow(self.camera_data, cmap="gray")
+
+        aruco_corners, aruco_ids, rejected_points = cv2.aruco.detectMarkers(
+            self.camera_data, self.aruco_dict)
+        if len(aruco_corners) > 0:
+            for corner, corner_id in zip(aruco_corners, aruco_ids):
+                pt1, pt2, pt3, pt4 = corner[0]
+                xx, yy = zip(pt1, pt2, pt3, pt4, pt1)
+                self.annotated_camera_ax.plot(xx, yy, 'c')
+                self.annotated_camera_ax.text(numpy.mean(xx), numpy.mean(yy),
+                                              "{}".format(corner_id[0]), color='c')
+
+            retval, charuco_corners, charuco_ids = cv2.aruco.interpolateCornersCharuco(
+                aruco_corners, aruco_ids, self.camera_data, self.charuco_board)
+
+            if charuco_corners is not None:
+
+                for corner, corner_id in zip(charuco_corners, charuco_ids):
+                    xx, yy = corner[0]
+                    circle = matplotlib.patches.Circle((xx, yy), 5, color='r')
+                    self.annotated_camera_ax.add_artist(circle)
+                    self.annotated_camera_ax.text(xx+10, yy+10, "{}".format(corner_id[0]), color='r')
 
         # Plot the drawn sonar image
-        sonar_data = self.bridge.imgmsg_to_cv2(drawn_sonar, "mono8")
-        if self.drawn_sonar_artist is None:
-            self.drawn_sonar_artist = self.drawn_sonar_ax.imshow(sonar_data, cmap="inferno", clim=[0,128])
-        else:
-            self.drawn_sonar_artist.set_data(sonar_data)
+        # sonar_data = self.bridge.imgmsg_to_cv2(drawn_sonar, "mono8")
+        # if self.drawn_sonar_artist is None:
+            # self.drawn_sonar_artist = self.drawn_sonar_ax.imshow(sonar_data, cmap="inferno", clim=[0,128])
+        # else:
+            # self.drawn_sonar_artist.set_data(sonar_data)
 
         # The below assumes one byte per intensity; if we want to support
         # additional data depths, will have to change conversion from
         # byte to int, and the clim.
-        assert(sonar_image.data_size == 1)
-        si_data = numpy.array([bb for bb in sonar_image.intensities])
-        n_ranges = len(sonar_image.ranges)
-        n_angles = len(sonar_image.azimuth_angles)
+        assert(self.sonar_image.data_size == 1)
+        si_data = numpy.array([bb for bb in self.sonar_image.intensities])
+        n_ranges = len(self.sonar_image.ranges)
+        n_angles = len(self.sonar_image.azimuth_angles)
         si_data = numpy.reshape(si_data, (n_ranges, n_angles))
-        extent = [numpy.degrees(sonar_image.azimuth_angles[0]),
-                  numpy.degrees(sonar_image.azimuth_angles[-1]),
-                  sonar_image.ranges[0], sonar_image.ranges[-1]]
+        extent = [numpy.degrees(self.sonar_image.azimuth_angles[0]),
+                  numpy.degrees(self.sonar_image.azimuth_angles[-1]),
+                  self.sonar_image.ranges[0], self.sonar_image.ranges[-1]]
         if self.sonar_image_artist is None:
-            self.sonar_image_ax.imshow(si_data, cmap='inferno', clim=[0, 128],
-                                   extent=extent, aspect="auto",
-                                   interpolation="none", origin="lower")
-
+            self.sonar_image_artist = self.sonar_image_ax.imshow(
+                si_data, cmap='inferno', vmin=0, vmax=128,
+                extent=extent, aspect="auto",
+                interpolation="none", origin="lower")
         else:
             self.sonar_image_artist.set_data(si_data)
 
+        theta,radius = numpy.meshgrid(self.sonar_image.azimuth_angles, self.sonar_image.ranges)
+        if self.polar_sonar_artist is None:
+            self.polar_sonar_ax.pcolormesh(
+                numpy.pi/2 - theta, radius, si_data, cmap='inferno', vmin=0, vmax=128)
+            # TODO: These angles should be calculated, not magic numbers
+            self.polar_sonar_ax.set_thetamin(59)
+            self.polar_sonar_ax.set_thetamax(121)
+            self.polar_sonar_ax.patch.set_facecolor('black')
+        else:
+            # TODO: This updated the image, but with weird artifacts.
+            self.polar_sonar_artist.set_array(si_data.flatten())
+
+
+        #####################3
+        # Force all relevant figures to redraw
+
+        # self.charuco_canvas doesn't change
         self.camera_canvas.draw()
-        self.drawn_sonar_canvas.draw()
+        self.annotated_camera_canvas.draw()
+
+        # self.drawn_sonar_canvas.draw()
+        self.polar_sonar_canvas.draw()
         self.sonar_image_canvas.draw()
 
     def setup_callbacks(self):
@@ -290,7 +432,14 @@ class SensorWindow(QtWidgets.QMainWindow):
             try:
                 with open(filename, "rb") as fp:
                     data = pickle.load(fp)
-                return data["skip_timestamps"], data["sonar_labels"]
+                # TODO: Maybe move this out of the try/except block?
+                # backwards-compatible with previous format
+                if "good_timestamps" in data:
+                    good = data["good_timestamps"]
+                else:
+                    good = set()
+                return good, data["skip_timestamps"], data["sonar_labels"]
+
             except Exception as ex:
                 print("Could not load labels from: {}".format(filename))
                 print("")
@@ -299,7 +448,7 @@ class SensorWindow(QtWidgets.QMainWindow):
                 # already started!
                 raise(ex)
         else:
-            return set(), {}
+            return set(), set(), {}
 
     def save_state(self):
         """
@@ -307,7 +456,8 @@ class SensorWindow(QtWidgets.QMainWindow):
         """
         filename = "{}/calibration_labels.pkl".format(self.outdir)
         with open(filename, "wb") as fp:
-            pickle.dump({'skip_timestamps': self.skip_timestamps,
+            pickle.dump({'good_timestamps': self.good_timestamps,
+                         'skip_timestamps': self.skip_timestamps,
                          'sonar_labels': self.sonar_labels}, fp)
 
 
