@@ -6,7 +6,6 @@ import os
 import pickle
 import sys
 
-
 import cv2
 import cv2.aruco
 
@@ -278,13 +277,23 @@ class SensorWindow(QtWidgets.QMainWindow):
         self.good_timestamps.add(self.current_timestamp)
         # NB: using the _camera's_ timestamp for both of 'em, for easier playback.
         camera_filename = "{}/{}_camera.png".format(self.outdir, self.current_timestamp)
-        sonar_filename = "{}/{}_sonar.pkl".format(self.outdir, self.current_timestamp)
+        sonar_filename = "{}/{}_sonar.bin".format(self.outdir, self.current_timestamp)
         print("Trying to save data to {}".format(camera_filename))
         if not os.path.exists(camera_filename):
             cv2.imwrite(camera_filename, self.camera_data)
         if not os.path.exists(sonar_filename):
             with open(sonar_filename, 'wb') as fp:
-                pickle.dump(self.sonar_image, fp)
+                # NB: Pickle does not play nicely with the rosbag API, since
+                #     rosbag relies on duck typing. You can re-load the pickled
+                #     file from the same process, but attempts to load it from a
+                #     different one will always fail with an error like:
+                #     > ModuleNotFoundError: No module named 'tmpwujkj9ik'
+                #     If you run `type(self.sonar_image)`:
+                #     > tmpq37rwina._imaging_sonar_msgs__SonarImage
+                # pickle.dump(self.sonar_image, fp)
+                # So, we'll use rosmsg's serialization/deserialization
+                # (which is what I should have started with.)
+                self.sonar_image.serialize(fp)
 
         self.save_state()
 
@@ -301,7 +310,7 @@ class SensorWindow(QtWidgets.QMainWindow):
         print("handle_next_good_button. dt = {}. Curr time: {}, next good: {}".format(dt, self.current_timestamp, next_timestamp))
         # TODO: Try to load camera and sonar data; if successful, set timestamp + self.camera_data + self.sonar_image
         camera_filename = "{}/{}_camera.png".format(self.outdir, next_timestamp)
-        sonar_filename = "{}/{}_sonar.pkl".format(self.outdir, next_timestamp)
+        sonar_filename = "{}/{}_sonar.bin".format(self.outdir, next_timestamp)
         try:
             camera_data = cv2.imread(camera_filename)
         except Exception as ex:
@@ -309,8 +318,14 @@ class SensorWindow(QtWidgets.QMainWindow):
             print(ex)
             return
         try:
-            with open(sonar_filename, 'rb') as fp:
-                sonar_image = pickle.load(fp)
+            with open(sonar_filename, 'rb', buffering=0) as fp:
+                # pickle.load(fp)
+                sonar_image = imaging_sonar_msgs.msg.SonarImage()
+                data = fp.readall()
+                print(data)
+                print(len(data))
+                sonar_image.deserialize(data)
+
         except Exception as ex:
             print("Could not load sonar data for timestamp: {}, file: {}".format(next_timestamp, sonar_filename))
             print(ex)
@@ -319,6 +334,7 @@ class SensorWindow(QtWidgets.QMainWindow):
         self.current_timestamp = next_timestamp
         self.camera_data = camera_data
         self.sonar_image = sonar_image
+        self.update_plots()
 
     def handle_prev_good_button(self):
         ts_array = numpy.array(list(self.good_timestamps))
@@ -432,8 +448,8 @@ class SensorWindow(QtWidgets.QMainWindow):
             try:
                 with open(filename, "rb") as fp:
                     data = pickle.load(fp)
-                # TODO: Maybe move this out of the try/except block?
                 # backwards-compatible with previous format
+                # TODO: Maybe move this out of the try/except block?
                 if "good_timestamps" in data:
                     good = data["good_timestamps"]
                 else:
