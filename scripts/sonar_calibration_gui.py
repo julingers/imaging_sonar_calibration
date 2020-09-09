@@ -134,6 +134,11 @@ class SensorWindow(QtWidgets.QMainWindow):
         #self.annotated_charco_artist = None  # Used to plot the charuco corners
         self.annotated_camera_canvas = FigureCanvas(self.annotated_camera_fig)
 
+        self.sonar_camera_fig = matplotlib.figure.Figure(figsize=(5,3))
+        self.sonar_camera_ax = self.sonar_camera_fig.add_axes([0,0,1,1])
+        self.sonar_camera_ax.axis('off')
+        self.sonar_camera_canvas = FigureCanvas(self.sonar_camera_fig)
+
         col1 = QtWidgets.QVBoxLayout()
         col1_label = QtWidgets.QLabel("Charuco Target")
         col1.addWidget(col1_label)
@@ -145,13 +150,19 @@ class SensorWindow(QtWidgets.QMainWindow):
         col2.addWidget(self.camera_canvas)
 
         col3 = QtWidgets.QVBoxLayout()
-        col3_label = QtWidgets.QLabel("Annotated Camera Image")
+        col3_label = QtWidgets.QLabel("Annotated (charuco) Camera Image")
         col3.addWidget(col3_label)
         col3.addWidget(self.annotated_camera_canvas)
+
+        col4 = QtWidgets.QVBoxLayout()
+        col4_label = QtWidgets.QLabel("Annotated (sonar target) Camera Image")
+        col4.addWidget(col4_label)
+        col4.addWidget(self.sonar_camera_canvas)
 
         self.camera_row.addLayout(col1)
         self.camera_row.addLayout(col2)
         self.camera_row.addLayout(col3)
+        self.camera_row.addLayout(col4)
 
         ###################
         # Matplotlib figures for displaying the sonar views
@@ -279,22 +290,25 @@ class SensorWindow(QtWidgets.QMainWindow):
     def show_charuco(self):
         square_pixels = 100
         ncols, nrows = self.charuco_board.getChessboardSize()
-
-        board_img = self.charuco_board.draw((ncols*square_pixels, nrows*square_pixels))
+        xpixels = ncols * square_pixels
+        ypixels = nrows * square_pixels
+        board_img = self.charuco_board.draw((xpixels, ypixels))
         self.charuco_ax.imshow(board_img, cmap='gray', aspect='equal', interpolation='none')
 
         scale = square_pixels / self.charuco_board.getSquareLength()
         for label, coord in self.sonar_coords.items():
             xx, yy = coord
             x = xx * scale
-            y = yy * scale
-            # self.charuco_ax.plot(x, y, '.', color='red')
+            y = ypixels - yy * scale  # Have to correct b/c board origin is lower-left, but image is upper-left
             self.charuco_ax.text(x, y, label, color='red', fontsize=10,
                 horizontalalignment='center', verticalalignment='center')
 
     def handle_next_button(self):
         try:
-            self.sonar_image, _, _, image_mono = next(self.data_gen)
+            # TODO: Our handling of camera info is sketchy -- it is NOT being saved alongside the images.
+            # OK for now, since it's fixed throughout the bagfiles, but should be revised
+            # if/when I go back and change how we step through the data.
+            self.sonar_image, _, self.camera_info, image_mono = next(self.data_gen)
             while self.sonar_image.header.stamp.to_sec() in self.skip_timestamps:
                 print("Skipping timestamp: {}".format(self.sonar_image.header.stamp.to_sec()))
                 self.sonar_image, _, _, image_mono = next(self.data_gen)
@@ -380,7 +394,6 @@ class SensorWindow(QtWidgets.QMainWindow):
             return
         next_timestamp = numpy.min(ts_array[future_idxs])
         dt = next_timestamp - self.current_timestamp
-        print("handle_next_good_button. dt = {}. Curr time: {}, next good: {}".format(dt, self.current_timestamp, next_timestamp))
 
         self.load_from_timestamp(next_timestamp)
         self.update_plots()
@@ -393,7 +406,6 @@ class SensorWindow(QtWidgets.QMainWindow):
             return
         prev_timestamp = numpy.max(ts_array[past_idxs])
         dt = self.current_timestamp - prev_timestamp
-        print("handle_prev_good_button. dt = {}. Curr time: {}, next good: {}".format(dt, self.current_timestamp, prev_timestamp))
         self.load_from_timestamp(prev_timestamp)
         self.update_plots()
 
@@ -473,6 +485,40 @@ class SensorWindow(QtWidgets.QMainWindow):
                     self.annotated_camera_ax.add_artist(circle)
                     self.annotated_camera_ax.text(xx+10, yy+10, "{}".format(corner_id[0]), color='r')
 
+        # Plot the projected marker locations
+        self.sonar_camera_ax.cla()
+        self.sonar_camera_ax.axis('off')
+        self.sonar_camera_ax.imshow(self.camera_data, cmap="gray")
+
+        if charuco_corners is not None:
+            camera_matrix = numpy.reshape(self.camera_info.K, (3,3))
+            success, rvec, tvec = cv2.aruco.estimatePoseCharucoBoard(
+                charuco_corners, charuco_ids, self.charuco_board, camera_matrix,
+                self.camera_info.D, None, None, False)
+            if success:
+                rot, _ = cv2.Rodrigues(rvec)
+                for label, board_coord in self.sonar_coords.items():
+                    object_points = numpy.array([board_coord[0], board_coord[1], 0])
+                    # Option 1: object points relative to the board, using
+                    # rvec/tvec from estimatePose to transform into camera frame
+                    image_coord, _  = cv2.projectPoints(object_points, rvec, tvec,
+                                                        camera_matrix, self.camera_info.D)
+                    xx, yy = image_coord[0][0]
+
+                    # Option 2: use rvec tvec to transform points into camera frame,
+                    # project only corrects for distortion
+                    world_coord = tvec + rot @  numpy.reshape(object_points, (3,1))
+                    image_coord, _ = cv2.projectPoints(world_coord, 0*rvec, 0*tvec,
+                                                       camera_matrix, self.camera_info.D)
+                    xx, yy = image_coord[0][0]
+                    # don't plot points outside the FOV
+                    nrows, ncols, _ = self.camera_data.shape
+                    if xx >= 0 and xx < ncols and yy >= 0 and yy < nrows:
+                        self.sonar_camera_ax.plot(xx, yy, 'r.')
+                        self.sonar_camera_ax.text(xx, yy, label, color='black')
+            else:
+                print("Could not estimate pose of charuco board from {} corners".format(len(charuco_corners)))
+
         # Plot the drawn sonar image
         # sonar_data = self.bridge.imgmsg_to_cv2(drawn_sonar, "mono8")
         # if self.drawn_sonar_artist is None:
@@ -520,8 +566,6 @@ class SensorWindow(QtWidgets.QMainWindow):
             # I'm sure there's a better way to do this, but I'm blanking on it
             angles = numpy.array([numpy.pi/2 - numpy.radians(nn) for nn, _ in points.values()])
             ranges = numpy.array([nn for _, nn in points.values()])
-            print("angles: {}".format(angles))
-            print("ranges: {}".format(ranges))
             self.polar_sonar_ax.plot(angles, ranges, '.', color='white', markersize=1)
             for label, theta, rr in zip(labels, angles, ranges):
                 self.polar_sonar_ax.text(theta, rr, label, color='red')
@@ -532,6 +576,7 @@ class SensorWindow(QtWidgets.QMainWindow):
         # self.charuco_canvas doesn't change
         self.camera_canvas.draw()
         self.annotated_camera_canvas.draw()
+        self.sonar_camera_canvas.draw()
 
         # self.drawn_sonar_canvas.draw()
         self.polar_sonar_canvas.draw()

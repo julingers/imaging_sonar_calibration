@@ -78,7 +78,7 @@ def get_black_squares(board):
             cols = range(0, ncols, 2)
         for col in cols:
             xx = (col + 0.5) * ss
-            yy = (row + 0.5) * ss
+            yy = nrows*ss - (row + 0.5) * ss
             centers[ii] = (xx, yy)
             ii += 1
 
