@@ -14,7 +14,7 @@ from sensor_msgs.msg import Image
 import cv_bridge
 
 import PyQt5
-from PyQt5 import QtGui, QtWidgets
+from PyQt5 import QtGui, QtWidgets, QtCore
 
 import matplotlib
 import matplotlib.figure
@@ -105,8 +105,11 @@ class SensorWindow(QtWidgets.QMainWindow):
         self.header_row = QtWidgets.QHBoxLayout()
 
         self.timestamp_label = QtWidgets.QLabel("Timestamp: None")
+        self.good_label = QtWidgets.QLabel("Label: unknown")
+        self.good_label.setAutoFillBackground(True);
 
         self.header_row.addWidget(self.timestamp_label)
+        self.header_row.addWidget(self.good_label)
 
         ###################
         # Matplotlib figures for displaying the Camera views
@@ -161,6 +164,7 @@ class SensorWindow(QtWidgets.QMainWindow):
 
         col3 = QtWidgets.QVBoxLayout()
         col3_label = QtWidgets.QLabel("Detected aruco / charuco")
+        # TODO: add rvec/tvec + reprojection error!
         col3.addWidget(col3_label)
         col3.addWidget(self.charuco_annotated_camera_canvas)
 
@@ -171,6 +175,7 @@ class SensorWindow(QtWidgets.QMainWindow):
 
         col5 = QtWidgets.QVBoxLayout()
         col5_label = QtWidgets.QLabel("Sonar targets, from sonar pose")
+        # TODO: add rvec/tvec + reprojection error!
         col5.addWidget(col5_label)
         col5.addWidget(self.target_annotated_sonar_canvas)
 
@@ -225,10 +230,11 @@ class SensorWindow(QtWidgets.QMainWindow):
         self.next10_button.clicked.connect(self.handle_next10_button)
 
         # Mark this image as "good" (saves to disk)
-        # TODO: Buttons to "unmark" good
         # TODO: Icon to indicate that a given frame has been marked "good"
         self.good_button = QtWidgets.QPushButton("Mark Good")
         self.good_button.clicked.connect(self.handle_good_button)
+        self.ungood_button = QtWidgets.QPushButton("UN Mark Good")
+        self.ungood_button.clicked.connect(self.handle_unmark_good_button)
 
         # Updates the display to the next/prev data that had ben marked "good"
         # NB: there are two very confusing ways of stepping through the data.
@@ -253,8 +259,9 @@ class SensorWindow(QtWidgets.QMainWindow):
         self.button_row.addWidget(self.next_button)
         self.button_row.addWidget(self.next10_button)
         self.button_row.addWidget(self.good_button)
-        self.button_row.addWidget(self.next_good_button)
+        self.button_row.addWidget(self.ungood_button)
         self.button_row.addWidget(self.prev_good_button)
+        self.button_row.addWidget(self.next_good_button)
         self.button_row.addWidget(self.skip_button)
         self.button_row.addWidget(self.remove_label_button)
 
@@ -313,6 +320,8 @@ class SensorWindow(QtWidgets.QMainWindow):
         Since it was easy in this case, save the artist to help make
         updates faster.
         """
+        print("plot_raw_camera_data")
+        print("camera_data shape: {}".format(self.camera_data.shape))
         if self.raw_camera_artist is None:
             self.raw_camera_artist = self.raw_camera_ax.imshow(
                 self.camera_data, cmap="gray")
@@ -320,14 +329,18 @@ class SensorWindow(QtWidgets.QMainWindow):
             self.raw_camera_artist.set_data(self.camera_data)
         self.raw_camera_canvas.draw()
 
+        print("camera_data shape: {}".format(self.camera_data.shape))
+
     def plot_charuco_detections(self, aruco_corners, aruco_ids, charuco_corners, charuco_ids):
         """
         Update the figure that shows detected aruco markers and charuco
         corners on top of the camera data.
         """
+        print("plot_charuco_detections")
         self.charuco_annotated_camera_ax.cla()
         self.charuco_annotated_camera_ax.axis('off')
         self.charuco_annotated_camera_ax.imshow(self.camera_data, cmap="gray")
+        print("camera_data shape: {}".format(self.camera_data.shape))
 
         if len(aruco_corners) > 0:
             for corner, corner_id in zip(aruco_corners, aruco_ids):
@@ -344,6 +357,7 @@ class SensorWindow(QtWidgets.QMainWindow):
                 self.charuco_annotated_camera_ax.text(
                         xx+10, yy+10, "{}".format(corner_id[0]), color='r')
 
+        print("camera_data shape: {}".format(self.camera_data.shape))
         self.charuco_annotated_camera_canvas.draw()
 
     def plot_targets_from_charuco(self, rvec, tvec):
@@ -376,7 +390,7 @@ class SensorWindow(QtWidgets.QMainWindow):
                                                    camera_matrix, self.camera_info.D)
                 xx, yy = image_coord[0][0]
                 # don't plot points outside the FOV
-                nrows, ncols, _ = self.camera_data.shape
+                nrows, ncols = self.camera_data.shape
                 if xx >= 0 and xx < ncols and yy >= 0 and yy < nrows:
                     self.target_annotated_camera_ax.plot(xx, yy, 'r.')
                     self.target_annotated_camera_ax.text(xx, yy, label, color='black')
@@ -471,6 +485,7 @@ class SensorWindow(QtWidgets.QMainWindow):
 
         # TODO: Should probably undistort it?
         self.camera_data = self.bridge.imgmsg_to_cv2(image_mono, "mono8")
+        print("handle_next_button: camera data shape {}".format(self.camera_data.shape))
 
         self.update_plots()
 
@@ -509,12 +524,16 @@ class SensorWindow(QtWidgets.QMainWindow):
 
         self.save_state()
 
+    def handle_unmark_good_button(self):
+        self.good_timestamps.discard(self.current_timestamp)
+        self.save_state()
+
     def load_from_timestamp(self, timestamp):
         camera_filename = "{}/{}_camera.png".format(self.outdir, timestamp)
         sonar_filename = "{}/{}_sonar.bin".format(self.outdir, timestamp)
 
         try:
-            camera_data = cv2.imread(camera_filename)
+            camera_data = cv2.imread(camera_filename, cv2.IMREAD_GRAYSCALE)
         except Exception as ex:
             print("Could not load camera data for timestamp: {}, file: {}".format(timestamp, camera_filename))
             print(ex)
@@ -535,6 +554,7 @@ class SensorWindow(QtWidgets.QMainWindow):
         self.camera_data = camera_data
         self.sonar_image = sonar_image
 
+        print("load_from_timestamp: camera data shape {}".format(self.camera_data.shape))
 
     def handle_next_good_button(self):
         # TODO: Need to figure out how to update the view based on loaded sonar/camera,
@@ -603,6 +623,15 @@ class SensorWindow(QtWidgets.QMainWindow):
     def update_plots(self):
         print("Showing sonar data at timestamp: {}".format(self.current_timestamp))
         self.timestamp_label.setText("Sonar timestamp: {}".format(self.current_timestamp))
+        palette = QtGui.QPalette()
+        if self.current_timestamp in self.good_timestamps:
+            palette.setColor(QtGui.QPalette.Window, QtGui.QColor('green'))
+            self.good_label.setText("label: Good")
+        else:
+            palette.setColor(QtGui.QPalette.Window, QtGui.QColor('gray'))
+            self.good_label.setText("label: Unknown")
+        self.good_label.setPalette(palette)
+
 
 
         # TODO: Maybe pull the aruco/charuco calculations out somewhere else?
