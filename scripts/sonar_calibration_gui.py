@@ -186,11 +186,6 @@ class SensorWindow(QtWidgets.QMainWindow):
 
         self.sonar_row = QtWidgets.QHBoxLayout()
 
-        # self.drawn_sonar_fig = matplotlib.figure.Figure(figsize=(5,3))
-        # self.drawn_sonar_ax = self.drawn_sonar_fig.add_axes([0,0,1,1])
-        # self.drawn_sonar_ax.axis('off')
-        # self.drawn_sonar_artist = None
-        # self.drawn_sonar_canvas = FigureCanvas(self.drawn_sonar_fig)
 
         self.polar_sonar_fig = matplotlib.figure.Figure(figsize=(5,3))
         self.polar_sonar_ax = self.polar_sonar_fig.add_axes([0,0,1,1], polar=True)
@@ -204,10 +199,6 @@ class SensorWindow(QtWidgets.QMainWindow):
         self.sonar_image_canvas = FigureCanvas(self.sonar_image_fig)
         self.sonar_image_canvas.mpl_connect('button_press_event', self.handle_sonar_click)
 
-        # col1 = QtWidgets.QVBoxLayout()
-        # col1_label = QtWidgets.QLabel("Drawn Sonar Image")
-        # col1.addWidget(col1_label, stretch=0)
-        # col1.addWidget(self.drawn_sonar_canvas, stretch=1)
 
         col2 = QtWidgets.QVBoxLayout()
         col2_label = QtWidgets.QLabel("Polar Sonar Image")
@@ -219,7 +210,6 @@ class SensorWindow(QtWidgets.QMainWindow):
         col3.addWidget(col3_label, stretch=0)
         col3.addWidget(self.sonar_image_canvas, stretch=1)
 
-        self.sonar_row.addLayout(col1)
         self.sonar_row.addLayout(col2)
         self.sonar_row.addLayout(col3)
 
@@ -393,12 +383,77 @@ class SensorWindow(QtWidgets.QMainWindow):
 
         self.target_annotated_camera_canvas.draw()
 
+    def plot_sonar_image(self, data, extent):
+        """
+        Plot sonar image in rectangular plot.
+        This is the axis that will be used for human annotations.
+        """
+        if self.sonar_image_artist is None:
+            self.sonar_image_artist = self.sonar_image_ax.imshow(
+                data, cmap='inferno', vmin=0, vmax=128,
+                extent=extent, aspect="auto",
+                interpolation="none", origin="lower")
+        else:
+            self.sonar_image_artist.set_data(data)
+        self.sonar_image_canvas.draw()
 
-    def plot_targets_from_sonar():
+    def plot_polar_sonar_image(self, data):
+        """
+        Plot sonar image in polar plot, including the annotated points.
 
+        Degrees/Radians is annoyingly inconsistent here.
+        Min/max are specified in degrees.
+        Actually plotting data, angles need to be in radians.
+        """
+        self.polar_sonar_ax.cla()
+        theta, radius = np.meshgrid(self.sonar_image.azimuth_angles,
+                                   self.sonar_image.ranges)
+        self.polar_sonar_ax.pcolormesh(
+            theta, radius, data, cmap='inferno', vmin=0, vmax=128)
+        self.polar_sonar_ax.set_thetamin(np.degrees(np.min(self.sonar_image.azimuth_angles)))
+        self.polar_sonar_ax.set_thetamax(np.degrees(np.max(self.sonar_image.azimuth_angles)))
+        self.polar_sonar_ax.set_theta_zero_location("N")
+        self.polar_sonar_ax.set_theta_direction(-1)
+        self.polar_sonar_ax.patch.set_facecolor('black')
+        # TODO: This updated the image, but with weird artifacts.
+        #    self.polar_sonar_artist.set_array(sonar_matrix.flatten())
 
-        pass
+        if self.current_timestamp in self.sonar_labels:
+            points = self.sonar_labels[self.current_timestamp]
+            for label, coord in points.items():
+                theta, rr = coord
+                self.polar_sonar_ax.plot(np.radians(theta), rr, '.', color='white', markersize=1)
+                self.polar_sonar_ax.text(np.radians(theta), rr, label, color='red')
 
+        self.polar_sonar_canvas.draw()
+
+    def plot_targets_from_sonar(self, data, rvec, tvec):
+
+        self.target_annotated_sonar_ax.cla()
+
+        min_th = self.sonar_image.azimuth_angles[0]
+        max_th = self.sonar_image.azimuth_angles[-1]
+        min_range = self.sonar_image.ranges[0]
+        max_range = self.sonar_image.ranges[-1]
+        extent_radians = [min_th, max_th, min_range, max_range]
+
+        self.target_annotated_sonar_ax.imshow(data, cmap='inferno',
+                                              vmin=0, vmax=128,
+                                              extent=extent_radians, aspect="auto",
+                                              interpolation="none", origin="lower")
+        if rvec is not None:
+            rot, _ = cv2.Rodrigues(rvec)
+            for label, coord in self.sonar_coords.items():
+                target_point = np.reshape([coord[0], coord[1], 0], (3,1))
+                pt_sf = tvec + rot @ target_point
+                pt_if = imaging_sonar_calibration.calibration.image_from_sonar3d(pt_sf)
+                th = pt_if[0]
+                rr = pt_if[1]
+                if th >= min_th and th <= max_th and rr >= min_range and rr <= max_range:
+                    self.target_annotated_sonar_ax.plot(pt_if[0], pt_if[1], 'g.', markersize=2)
+                    self.target_annotated_sonar_ax.text(pt_if[0], pt_if[1], label, color='white', fontsize=6)
+
+        self.target_annotated_sonar_canvas.draw()
 
     def handle_next_button(self):
         try:
@@ -573,62 +628,31 @@ class SensorWindow(QtWidgets.QMainWindow):
         ######################
         # Update the figures
 
-
         self.plot_raw_camera_data()
         self.plot_charuco_detections(aruco_corners, aruco_ids,
                                      charuco_corners, charuco_ids)
         self.plot_targets_from_charuco(camera_rvec, camera_tvec)
 
 
-        # Plot the drawn sonar image
-        # sonar_data = self.bridge.imgmsg_to_cv2(drawn_sonar, "mono8")
-        # if self.drawn_sonar_artist is None:
-            # self.drawn_sonar_artist = self.drawn_sonar_ax.imshow(sonar_data, cmap="inferno", clim=[0,128])
-        # else:
-            # self.drawn_sonar_artist.set_data(sonar_data)
 
-        # The below assumes one byte per intensity; if we want to support
-        # additional data depths, will have to change conversion from
-        # byte to int, and the clim.
         assert(self.sonar_image.data_size == 1)
-        si_data = np.array([bb for bb in self.sonar_image.intensities])
+        # Convert from bytes in message field to numpy array
         n_ranges = len(self.sonar_image.ranges)
         n_angles = len(self.sonar_image.azimuth_angles)
-        si_data = np.reshape(si_data, (n_ranges, n_angles))
+        sonar_matrix = np.array([bb for bb in self.sonar_image.intensities])
+        sonar_matrix = np.reshape(sonar_matrix, (n_ranges, n_angles))
+
+        # Annoyingly, polar plots in matplotlib live in degrees,
+        # So before plotting, I'm converting everythign to degrees.
+        # This includes the labeled points...
         extent_degrees = [np.degrees(self.sonar_image.azimuth_angles[0]),
-                  np.degrees(self.sonar_image.azimuth_angles[-1]),
-                  self.sonar_image.ranges[0], self.sonar_image.ranges[-1]]
-        if self.sonar_image_artist is None:
-            self.sonar_image_artist = self.sonar_image_ax.imshow(
-                si_data, cmap='inferno', vmin=0, vmax=128,
-                extent=extent_degrees, aspect="auto",
-                interpolation="none", origin="lower")
-        else:
-            self.sonar_image_artist.set_data(si_data)
+                          np.degrees(self.sonar_image.azimuth_angles[-1]),
+                          self.sonar_image.ranges[0],
+                          self.sonar_image.ranges[-1]]
 
-        self.target_annotated_sonar_ax.cla()
-
-        extent_radians = [self.sonar_image.azimuth_angles[0],
-                          self.sonar_image.azimuth_angles[-1],
-                  self.sonar_image.ranges[0], self.sonar_image.ranges[-1]]
-        self.target_annotated_sonar_ax.imshow(si_data, cmap='inferno', vmin=0, vmax=128,
-                                    extent=extent_radians, aspect="auto",
-                                    interpolation="none", origin="lower")
-
-        theta,radius = np.meshgrid(self.sonar_image.azimuth_angles,
-                                   self.sonar_image.ranges)
-        self.polar_sonar_ax.cla()
-        self.polar_sonar_ax.pcolormesh(
-            theta, radius, si_data, cmap='inferno', vmin=0, vmax=128)
-        # TODO: These angles should be calculated, not magic numbers
-        self.polar_sonar_ax.set_thetamin(-31)
-        self.polar_sonar_ax.set_thetamax(31)
-        self.polar_sonar_ax.set_theta_zero_location("N")
-        self.polar_sonar_ax.set_theta_direction(-1)
-        self.polar_sonar_ax.patch.set_facecolor('black')
-        # TODO: This updated the image, but with weird artifacts.
-        #    self.polar_sonar_artist.set_array(si_data.flatten())
-
+        # Find the orientation of the board, in the sonar frame!
+        # TODO: Probably need to determine whether an inversion succeeded,
+        #       rather than assuming that it did.
         if self.current_timestamp in self.sonar_labels:
             points = self.sonar_labels[self.current_timestamp]
             labels = list(points.keys())
@@ -637,42 +661,31 @@ class SensorWindow(QtWidgets.QMainWindow):
             angles = np.array([np.radians(nn) for nn, _ in points.values()])
             ranges = np.array([nn for _, nn in points.values()])
 
-            # Calculate the board's pose!
-            sonar_points = np.array([angles, ranges])
-            # print("Sonar points (shape={}): {}".format(sonar_points.shape, sonar_points))
+            labeled_points = np.array([angles, ranges])
+        else:
+            labeled_points = None
+
+        if labeled_points is not None :
 
             target_points = []
             for label in labels:
                 coord = self.sonar_coords[label]
                 target_points.append([coord[0], coord[1], 0])
             target_points = np.transpose(np.array(target_points))
-            # print("Target points (shape={}): {}".format(target_points.shape, target_points))
 
-            rvec, tvec = imaging_sonar_calibration.calibration.estimateTargetPose(target_points, sonar_points)
-            print("Board pose in sonar frame: rvec = {}, tvec = {}".format(rvec, tvec))
-
-            # TODO: Plot the projected sonar points in the sonar image!
-            all_target_points = []
-            for coord in self.sonar_coords.values():
-                all_target_points.append([coord[0], coord[1], 0])
-            all_target_points = np.transpose(np.array(all_target_points))
-            sonar_rot, _ = cv2.Rodrigues(rvec)
-            target_points_sonar_frame = tvec + sonar_rot @ all_target_points
-            target_points_image_frame = imaging_sonar_calibration.calibration.image_from_sonar3d(target_points_sonar_frame)
-            print(target_points_sonar_frame)
-            print(target_points_image_frame)
-            self.target_annotated_sonar_ax.plot(np.pi/2 - target_points_image_frame[0,:], target_points_image_frame[1,:], 'gx')
-
-            # TODO: Calculate transformation between camera + sonar frames!
-
-            self.polar_sonar_ax.plot(angles, ranges, '.', color='white', markersize=1)
-            for label, theta, rr in zip(labels, angles, ranges):
-                self.polar_sonar_ax.text(theta, rr, label, color='red')
+            sonar_rvec, sonar_tvec = imaging_sonar_calibration.calibration.estimateTargetPose(target_points, labeled_points)
+            print("Board pose in sonar frame: rvec = {}, tvec = {}".format(sonar_rvec, sonar_tvec))
+        else:
+            sonar_rvec, sonar_tvec = None, None
 
 
-        # self.drawn_sonar_canvas.draw()
-        self.polar_sonar_canvas.draw()
-        self.sonar_image_canvas.draw()
+        self.plot_sonar_image(sonar_matrix, extent_degrees)
+        self.plot_polar_sonar_image(sonar_matrix)
+        self.plot_targets_from_sonar(sonar_matrix, sonar_rvec, sonar_tvec)
+
+
+            # TODO: Calculate transformation between camera + sonar frames and plot those images! (Really, just labeled sonar points onto camera frame ... though expected location of sonar targets onto sonar frame would be cool too!)!
+
 
     def setup_callbacks(self):
         pass

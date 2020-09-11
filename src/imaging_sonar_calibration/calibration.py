@@ -106,7 +106,10 @@ def image_from_sonar3d(points):
 
 def estimateTargetPose(target_points, sonar_points):
     print("estimateTargetPose")
-    initial = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    # Initialize the rotation s.t. the target's frame is aligned
+    # with the sonar's frame; this helps avoid falling into a local
+    # minimum with the target normal pointed away from the sonar
+    initial = (1.2, 1.2, -1.2, 0.0, 0.0, 0.0)
     err0 = calc_projection_error(target_points, sonar_points, initial)
     print("Initial error: {}".format(err0))
     res = scipy.optimize.minimize(lambda x: calc_projection_error(target_points, sonar_points, x),
