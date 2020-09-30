@@ -105,10 +105,12 @@ def image_from_sonar3d(points):
     return np.array([angles, ranges])
 
 def estimateTargetPose(target_points, sonar_points):
-    print("estimateTargetPose")
     # Initialize the rotation s.t. the target's frame is aligned
     # with the sonar's frame; this helps avoid falling into a local
     # minimum with the target normal pointed away from the sonar
+    # TODO: However, it would be better to actually put constraints on the optimization to enforce valid bounds on the rotation vector (magnitude <= 2pi, normal must be pointing towards the sonar.
+    # #1 is probably best done by after-the-fact normalization (bounds would just create local extrema along the bounds)
+    # #2 is
     initial = (1.2, 1.2, -1.2, 0.0, 0.0, 0.0)
     err0 = calc_projection_error(target_points, sonar_points, initial)
     print("Initial error: {}".format(err0))
@@ -120,7 +122,7 @@ def estimateTargetPose(target_points, sonar_points):
 
     rvec = np.reshape(res.x[0:3], (3,1))
     tvec = np.reshape(res.x[3:6], (3,1))
-    return rvec, tvec
+    return errN, rvec, tvec
 
 
 def calc_projection_error(target_points, sonar_points, transform,
