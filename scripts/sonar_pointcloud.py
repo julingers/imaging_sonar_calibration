@@ -43,7 +43,7 @@ class SonarTranslator(object):
 
     # TODO: This assumes that the intensity data is single byte
     def make_intensity_lookup(self):
-        print("make_intensity_lookup")
+        rospy.loginfo("make_intensity_lookup")
         self.intensity_lookup = [0 for _ in range(256)]
         for aa in range(256):
             r,g,b,_ = cm.inferno(aa)
@@ -54,7 +54,7 @@ class SonarTranslator(object):
             self.intensity_lookup[aa] = rgba
 
     def make_geometry(self, image_msg):
-        print("make_geometry")
+        rospy.loginfo("make_geometry")
         nranges = len(image_msg.ranges)
         nangles = len(image_msg.azimuth_angles)
         points = [[[0, 0, 0] for _ in range(nranges * nangles)] for _ in range(len(self.elevations))]
@@ -107,6 +107,8 @@ class SonarTranslator(object):
         # Construction of PointCloud2 cribbed from:
         # https://answers.ros.org/question/289576/understanding-the-bytes-in-a-pcl2-message/
         points = []
+        return_idxs, = np.where(np.array([int(ii) for ii in image_msg.intensities]) > self.intensity_threshold)
+        rospy.logdebug("{} (out of {}) points are above threshold".format(len(return_idxs), len(image_msg.intensities)))
         for geometry in self.geometry:
             pts = [[xx, yy, zz, self.intensity_lookup[aa-self.intensity_threshold] if aa > self.intensity_threshold else 0]
                    for (xx, yy, zz), aa in zip(geometry, image_msg.intensities)]
@@ -118,7 +120,7 @@ class SonarTranslator(object):
         dt1 = time.time() - t1
 
         self.pub.publish(cloud_msg)
-        print("published pointcloud: npts = {}, dt0 = {:0.3f}, dt1 = {:0.3f}".format(npts, dt0, dt1))
+        rospy.logdebug("published pointcloud: npts = {}, dt0 = {:0.3f}, dt1 = {:0.3f}".format(npts, dt0, dt1))
 
 if __name__ == "__main__":
     rospy.init_node("sonar_translator")
