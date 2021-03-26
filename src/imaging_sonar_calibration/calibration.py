@@ -9,10 +9,11 @@ import numpy as np
 import scipy
 import scipy.optimize
 
-def generate_sensor_pairs(bagfile):
+def generate_sensor_pairs(bagfile, camera_info_topic, camera_image_topic,
+        sonar_image_topic):
     """
     Yield tuples of corresponding sensor data:
-    sonar image, drawn sonar, camera info, image mono
+    sonar image, camera info, image mono
 
     Does not do any sort of message timestamp checking to ensure that
     we've optimally paired messages ... the other three are matched to
@@ -20,15 +21,9 @@ def generate_sensor_pairs(bagfile):
     """
     bag = rosbag.Bag(bagfile)
     sonar_image = None
-    drawn_sonar = None
     image_mono = None
     camera_info = None
 
-
-    camera_info_topic = "/camera/camera_info"  # sensor_msgs/CameraInfo
-    image_mono_topic = "/camera/image_mono"  # sensor_msgs/Image
-    drawn_sonar_topic = "/oculus/drawn_sonar"  # sensor_msgs/Image
-    sonar_image_topic = "/oculus/sonar_image"  # imaging_sonar_msgs/SonarImage
 
     # None of the timestamps match up perfectly (even the ones that should ....)
     # So we're just going to grab the first of each other type that comes after
@@ -38,14 +33,11 @@ def generate_sensor_pairs(bagfile):
             # Check if we have a valid tuple; if so, yield it. Otherwise, discard
 
             if sonar_image is not None:
-                if drawn_sonar is not None and image_mono is not None and camera_info is not None:
-                    yield(sonar_image, drawn_sonar, camera_info, image_mono)
+                if image_mono is not None and camera_info is not None:
+                    yield(sonar_image, camera_info, image_mono)
             # Re-initialize new set of data
             sonar_image = msg
-            drawn_sonar, camera_info, image_mono = None, None, None
-        elif topic == drawn_sonar_topic:
-            if sonar_image is not None and drawn_sonar is None:
-                drawn_sonar = msg
+            camera_info, image_mono = None, None, None
         elif topic == camera_info_topic:
             if sonar_image is not None and camera_info is None:
                 camera_info = msg
@@ -55,8 +47,8 @@ def generate_sensor_pairs(bagfile):
 
     # Handle potential last set in the bagfile
     if sonar_image is not None:
-        if drawn_sonar is not None and image_mono is not None and camera_info is not None:
-            yield(sonar_image, drawn_sonar, camera_info, image_mono)
+        if image_mono is not None and camera_info is not None:
+            yield(sonar_image, camera_info, image_mono)
 
 
 def get_black_squares(board):

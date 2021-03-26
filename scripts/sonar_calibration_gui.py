@@ -85,10 +85,15 @@ class EnterPointDialog(QtWidgets.QDialog):
 
 
 class SensorWindow(QtWidgets.QMainWindow):
-    def __init__(self, outdir, bagfile):
+    def __init__(self, outdir, bagfile, camera_info_topic, camera_image_topic,
+                 sonar_image_topic):
         super(SensorWindow, self).__init__()
 
         self.outdir = outdir
+
+        self.camera_info_topic = camera_info_topic
+        self.camera_image_topic = camera_image_topic
+        self.sonar_image_topic = sonar_image_topic
 
         self._main = QtWidgets.QWidget()
         self.setCentralWidget(self._main)
@@ -512,10 +517,10 @@ class SensorWindow(QtWidgets.QMainWindow):
             # TODO: Our handling of camera info is sketchy -- it is NOT being saved alongside the images.
             # OK for now, since it's fixed throughout the bagfiles, but should be revised
             # if/when I go back and change how we step through the data.
-            self.sonar_image, _, self.camera_info, image_mono = next(self.data_gen)
+            self.sonar_image, self.camera_info, image_mono = next(self.data_gen)
             while self.sonar_image.header.stamp.to_sec() in self.skip_timestamps:
                 print("Skipping timestamp: {}".format(self.sonar_image.header.stamp.to_sec()))
-                self.sonar_image, _, _, image_mono = next(self.data_gen)
+                self.sonar_image, _, image_mono = next(self.data_gen)
         except Exception as ex:
             print("At end of bagfile!")
             print(ex)
@@ -677,7 +682,6 @@ class SensorWindow(QtWidgets.QMainWindow):
         self.good_label.setPalette(palette)
 
 
-
         # TODO: Maybe pull the aruco/charuco calculations out somewhere else?
         # First, find locations of aruco markers in the image
         aruco_corners, aruco_ids, rejected_points = cv2.aruco.detectMarkers(
@@ -705,8 +709,6 @@ class SensorWindow(QtWidgets.QMainWindow):
         self.plot_charuco_detections(aruco_corners, aruco_ids,
                                      charuco_corners, charuco_ids)
         self.plot_targets_from_charuco(camera_rvec, camera_tvec)
-
-
 
         assert(self.sonar_image.data_size == 1)
         # Convert from bytes in message field to numpy array
@@ -823,7 +825,12 @@ if __name__ == "__main__":
     import signal
     signal.signal(signal.SIGINT, signal.SIG_DFL)
 
+    camera_info_topic = "/raven/left/camera_info"  # sensor_msgs/CameraInfo
+    camera_image_topic = "/raven/left/image_raw"  # sensor_msgs/Image
+    sonar_image_topic = "/raven/oculus/sonar_image"  # imaging_sonar_msgs/SonarImage
+
     app = QtWidgets.QApplication(sys.argv)
-    window = SensorWindow(args.outdir, args.bagfile)
+    window = SensorWindow(args.outdir, args.bagfile, camera_info_topic,
+            camera_image_topic, sonar_image_topic)
     window.show()
     sys.exit(app.exec_())
