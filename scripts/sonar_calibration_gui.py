@@ -313,8 +313,10 @@ class SensorWindow(QtWidgets.QMainWindow):
         self.sonar_image_ax = self.sonar_image_fig.add_axes([0.025, 0.025, 0.95, 0.95])
         self.sonar_image_artist = None
         self.sonar_image_canvas = FigureCanvas(self.sonar_image_fig)
-        self.sonar_image_canvas.mpl_connect('button_press_event', self.handle_sonar_click)
-        self.sonar_image_canvas.mpl_connect('button_release_event', self.handle_sonar_release)
+        self.sonar_image_canvas.mpl_connect('button_press_event',
+                                            self.handle_sonar_click)
+        self.sonar_image_canvas.mpl_connect('button_release_event',
+                                            self.handle_sonar_release)
 
         raw_sonar_col = QtWidgets.QVBoxLayout()
         raw_sonar_col_header = QtWidgets.QHBoxLayout()
@@ -374,7 +376,7 @@ class SensorWindow(QtWidgets.QMainWindow):
         charuco_board = cv2.aruco.CharucoBoard_create(
             ncols, nrows, checker_size, aruco_size, aruco_dict)
 
-        black_squares = imaging_sonar_calibration.calibration.get_black_squares(charuco_board)
+        black_squares = isc.get_black_squares(charuco_board)
         # The black squares are numbered 0-N, in row-major order starting from
         # the top left corner of the charuco board. Each sonar target is a bolt
         # in the center of a square.
@@ -382,7 +384,8 @@ class SensorWindow(QtWidgets.QMainWindow):
                  'B1': 3, 'B2': 4, 'B3': 9, 'B4': 10, 'B5': 15,
                  'C1': 27, 'C2': 28, 'C3': 33, 'C4': 38, 'C5': 39,
                  'D1': 31, 'D2': 32, 'D3': 37, 'D4':42, 'D5': 43}
-        sonar_coords = {label: black_squares[ss] for label, ss in sonar_targets.items()}
+        sonar_coords = {label: black_squares[ss]
+                        for label, ss in sonar_targets.items()}
 
         return aruco_dict, charuco_board, sonar_coords
 
@@ -400,7 +403,8 @@ class SensorWindow(QtWidgets.QMainWindow):
         for label, coord in self.sonar_coords.items():
             xx, yy = coord
             x = xx * scale
-            y = ypixels - yy * scale  # Have to correct b/c board origin is lower-left, but image is upper-left
+            # Correct for board's origin is lower-left, but image's is upper-left
+            y = ypixels - yy * scale
             self.target_ax.text(x, y, label, color='red', fontsize=10,
                 horizontalalignment='center', verticalalignment='center')
 
@@ -579,31 +583,41 @@ class SensorWindow(QtWidgets.QMainWindow):
         extent_radians = [min_th, max_th, min_range, max_range]
 
         self.sonar_annotated_sonar_ax.imshow(data, cmap='inferno',
-                                              vmin=0, vmax=128,
-                                              extent=extent_radians, aspect="auto",
-                                              interpolation="none", origin="lower")
+                                             vmin=0, vmax=128,
+                                             extent=extent_radians, aspect="auto",
+                                             interpolation="none", origin="lower")
 
         # Plot the human-provided labels
         if self.current_timestamp in self.sonar_labels:
             points = self.sonar_labels[self.current_timestamp]
             for label, coord in points.items():
-                theta, rr = coord
-                self.sonar_annotated_sonar_ax.plot(np.radians(theta), rr, marker='o', color='white', fillstyle='none', markersize=8)
+                theta_deg, rr = coord
+                rad = np.radians(theta_deg)
+                self.sonar_annotated_sonar_ax.plot(rad, rr, marker='o', ms=8,
+                                                   c='white', fillstyle='none')
 
         # Plot the projected location of the targets
         if rvec is not None:
             rot, _ = cv2.Rodrigues(rvec)
-            self.sonar_pose_label.setText("rvec = [{:.2f}, {:.2f}, {:.2f}]\ntvec = [{:.2f}, {:.2f}, {:.2f}]".format(rvec[0][0], rvec[1][0], rvec[2][0], tvec[0][0], tvec[1][0], tvec[2][0]))
+            label_text = ("rvec = [{:.2f}, {:.2f}, {:.2f}]\n"
+                          "tvec = [{:.2f}, {:.2f}, {:.2f}]"
+                          .format(rvec[0][0], rvec[1][0], rvec[2][0],
+                                  tvec[0][0], tvec[1][0], tvec[2][0]))
+            self.sonar_pose_label.setText(label_text)
             self.sonar_err_label.setText("Reprojection error: {:.2f}".format(err))
             for label, coord in self.sonar_coords.items():
                 target_point = np.reshape([coord[0], coord[1], 0], (3,1))
                 pt_sf = tvec + rot @ target_point
-                pt_if = imaging_sonar_calibration.calibration.image_from_sonar3d(pt_sf)
+                pt_if = isc.image_from_sonar3d(pt_sf)
                 th = pt_if[0]
                 rr = pt_if[1]
-                if th >= min_th and th <= max_th and rr >= min_range and rr <= max_range:
-                    self.sonar_annotated_sonar_ax.plot(pt_if[0], pt_if[1], 'g.', markersize=4)
-                    self.sonar_annotated_sonar_ax.text(pt_if[0], pt_if[1], label, color='white', fontsize=6)
+                theta_in_range = (th >= min_th) and (th <= max_th)
+                range_in_range = (rr >= min_range) and (rr <= max_range)
+                if theta_in_range and range_in_range:
+                    self.sonar_annotated_sonar_ax.plot(pt_if[0], pt_if[1], 'g.',
+                                                       markersize=4)
+                    self.sonar_annotated_sonar_ax.text(pt_if[0], pt_if[1],
+                                                       label, c='white', fontsize=6)
         else:
             self.sonar_pose_label.setText("Pose: None")
             self.sonar_err_label.setText("n/a")
@@ -612,12 +626,14 @@ class SensorWindow(QtWidgets.QMainWindow):
 
     def handle_next_button(self):
         try:
-            # TODO: Our handling of camera info is sketchy -- it is NOT being saved alongside the images.
-            # OK for now, since it's fixed throughout the bagfiles, but should be revised
+            # TODO: Our handling of camera info is sketchy: it is NOT being
+            #   saved alongside the images. This is OK for now, since it's
+            # fixed throughout the bagfiles, but should be revised
             # if/when I go back and change how we step through the data.
             self.sonar_image, self.camera_info, image_mono = next(self.data_gen)
             while self.sonar_image.header.stamp.to_sec() in self.skip_timestamps:
-                print("Skipping timestamp: {}".format(self.sonar_image.header.stamp.to_sec()))
+                time_sec = self.sonar_image.header.stamp.to_sec()
+                print("Skipping timestamp: {}".format(time_sec))
                 self.sonar_image, _, image_mono = next(self.data_gen)
         except Exception as ex:
             # We expect to hit this at the end of the bagfile.
