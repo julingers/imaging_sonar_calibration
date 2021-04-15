@@ -21,43 +21,50 @@ def generate_sensor_pairs(bagfile, camera_info_topic, camera_image_topic,
     """
     bag = rosbag.Bag(bagfile)
     sonar_image = None
-    image_mono = None
+    camera_image = None
     camera_info = None
 
-
+    camera_count = 0
+    camera_info_count = 0
+    sonar_count = 0
     # None of the timestamps match up perfectly (even the ones that should ....)
     # So we're just going to grab the first of each other type that comes after
     # the sonar_image.
     for topic, msg, tt in bag.read_messages():
         if topic == sonar_image_topic:
+            sonar_count += 1
             # Check if we have a valid tuple; if so, yield it. Otherwise, discard
 
             if sonar_image is not None:
-                if image_mono is not None and camera_info is not None:
-                    yield(sonar_image, camera_info, image_mono)
+                if camera_image is not None and camera_info is not None:
+                    yield(sonar_image, camera_info, camera_image)
+                else:
+                    print("Discarding sonar_image b/c no camera_info")
             # Re-initialize new set of data
             sonar_image = msg
-            camera_info, image_mono = None, None, None
+            camera_info, camera_image = None, None
         elif topic == camera_info_topic:
+            camera_info_count += 1
             if sonar_image is not None and camera_info is None:
                 camera_info = msg
-        elif topic == image_mono_topic:
-            if sonar_image is not None and image_mono is None:
-                image_mono = msg
+        elif topic == camera_image_topic:
+            camera_count += 1
+            if sonar_image is not None and camera_image is None:
+                camera_image = msg
 
     # Handle potential last set in the bagfile
     if sonar_image is not None:
-        if image_mono is not None and camera_info is not None:
-            yield(sonar_image, camera_info, image_mono)
+        if camera_image is not None and camera_info is not None:
+            yield(sonar_image, camera_info, camera_image)
 
 
 def get_black_squares(board):
     """
-    Return coordinates (in meters) of the center of every black square on the input charuco board
+    Return coordinates (in meters) of the center of every black square
+    on the input charuco board
 
     Assumes that top-left square is an aruco tag
     Black squares are numbered in row-major order, starting with 0
-
     """
     ncols, nrows = board.getChessboardSize()
     ss = board.getSquareLength()
@@ -81,13 +88,16 @@ def get_black_squares(board):
 
 def image_from_sonar3d(points):
     """
-    Project 3D points in the sonar's frame to the R, theta data returned by the sensor.
+    Project 3D points in the sonar's frame to the (R, theta) data returned
+    by the sensor.
 
     Input parameters:
-    points -- (xx, yy, zz) Coordinates of point to be transformed; ndarray with shape (3,N)
+    points -- (xx, yy, zz) Coordinates of point to be transformed;
+              ndarray with shape (3,N)
 
     Output:
-    angles, ranges -- Polar coordinates of point in the sonar image; ndarray with shape (2,N)
+    angles, ranges -- Polar coordinates of point in the sonar image;
+              ndarray with shape (2,N)
     """
     xx = points[0,:]
     yy = points[1,:]
@@ -100,14 +110,18 @@ def estimateTargetPose(target_points, sonar_points):
     # Initialize the rotation s.t. the target's frame is aligned
     # with the sonar's frame; this helps avoid falling into a local
     # minimum with the target normal pointed away from the sonar
-    # TODO: However, it would be better to actually put constraints on the optimization to enforce valid bounds on the rotation vector (magnitude <= 2pi, normal must be pointing towards the sonar.
-    # #1 is probably best done by after-the-fact normalization (bounds would just create local extrema along the bounds)
-    # #2 is
+    # TODO: However, it would be better to actually put constraints on
+    #    the optimization to enforce valid bounds on the rotation vector:
+    #    (1) magnitude <= 2pi, (2) normal must be pointing towards the sonar.
+    #    * 1 is probably best done by after-the-fact normalization
+    #      (bounds would just create local extrema along the bounds)
+    #    * 2 is
     initial = (1.2, 1.2, -1.2, 0.0, 0.0, 0.0)
     err0 = calc_projection_error(target_points, sonar_points, initial)
     print("Initial error: {}".format(err0))
-    res = scipy.optimize.minimize(lambda x: calc_projection_error(target_points, sonar_points, x),
-                              initial, method='Nelder-Mead' )
+    res = scipy.optimize.minimize(lambda x: calc_projection_error(target_points,
+                                                                  sonar_points, x),
+                                  initial, method='Nelder-Mead')
     #print(res)
     errN = calc_projection_error(target_points, sonar_points, res.x)
     print("Final error: {}".format(errN))
@@ -126,10 +140,12 @@ def calc_projection_error(target_points, sonar_points, transform,
     Returns sum-squared error in pixels, using range/angle resolution to convert.
 
     Input parameters:
-    target_points -- (3,N) np.ndarray. points in the target's frame (will usually be planar, but not required!)
+    target_points -- (3,N) np.ndarray. points in the target's frame
+                     (will usually be planar, but not required!)
     sonar_points -- (2,N) np.ndarray. Corresponding points in the sonar image.
                    1st column angles, 2nd is ranges. (in radians, meters, NOT pixels)
-    transform -- rotation and transformation from the sonar frame (x fwd, y right, z down) to the target frame
+    transform -- rotation and transformation from the sonar frame
+                 (x fwd, y right, z down) to the target frame
     range_resolution -- (in meters)
     angle_resolution -- (in radians)
     """

@@ -305,6 +305,7 @@ class SensorWindow(QtWidgets.QMainWindow):
         self.layout.addLayout(self.button_row)
 
     def init_charuco(self):
+        # TODO: If we ever use the non-default board, need to use config params
         aruco_dict_name = cv2.aruco.DICT_4X4_250
         ncols = 11
         nrows = 8
@@ -319,6 +320,9 @@ class SensorWindow(QtWidgets.QMainWindow):
             ncols, nrows, checker_size, aruco_size, aruco_dict)
 
         black_squares = imaging_sonar_calibration.calibration.get_black_squares(charuco_board)
+        # The black squares are numbered 0-N, in row-major order starting from
+        # the top left corner of the charuco board. Each sonar target is a bolt
+        # in the center of a square.
         sonar_targets = {'A1': 0, 'A2': 1, 'A3': 5, 'A4': 6, 'A5': 11,
                  'B1': 3, 'B2': 4, 'B3': 9, 'B4': 10, 'B5': 15,
                  'C1': 27, 'C2': 28, 'C3': 33, 'C4': 38, 'C5': 39,
@@ -363,6 +367,13 @@ class SensorWindow(QtWidgets.QMainWindow):
         """
         Update the figure that shows detected aruco markers and charuco
         corners on top of the camera data.
+
+        * aruco_corners -- np.ndarray (empty for no data)
+        * charuco_corners -- None or array (None for no data)
+
+        NB: It's not my fault that these have different forms for "no data" ...
+            that can be traced back to the function signatures of cv2.aruco's
+            detectMarkers vs. interpolateCornersCharuco
         """
         self.charuco_annotated_camera_ax.cla()
         self.charuco_annotated_camera_ax.axis('off')
@@ -401,7 +412,8 @@ class SensorWindow(QtWidgets.QMainWindow):
         if rvec is not None:
             rot, _ = cv2.Rodrigues(rvec)
             camera_matrix = np.reshape(self.camera_info.K, (3,3))
-            self.charuco_pose_label.setText("rvec = [{:.2f}, {:.2f}, {:.2f}] \ntvec = [{:.2f}, {:.2f}, {:.2f}]".format(rvec[0][0], rvec[1][0], rvec[2][0], tvec[0][0], tvec[1][0], tvec[2][0]))
+            pose_text = "rvec = [{:.2f}, {:.2f}, {:.2f}] \ntvec = [{:.2f}, {:.2f}, {:.2f}]".format(rvec[0][0], rvec[1][0], rvec[2][0], tvec[0][0], tvec[1][0], tvec[2][0])
+            self.charuco_pose_label.setText(pose_text)
             for label, board_coord in self.sonar_coords.items():
                 object_points = np.array([board_coord[0], board_coord[1], 0])
                 # Option 1: object points relative to the board, using
@@ -522,7 +534,7 @@ class SensorWindow(QtWidgets.QMainWindow):
                 print("Skipping timestamp: {}".format(self.sonar_image.header.stamp.to_sec()))
                 self.sonar_image, _, image_mono = next(self.data_gen)
         except Exception as ex:
-            print("At end of bagfile!")
+            # We expect to hit this at the end of the bagfile.
             print(ex)
         self.current_timestamp = self.sonar_image.header.stamp.to_sec()
 
@@ -757,7 +769,10 @@ class SensorWindow(QtWidgets.QMainWindow):
         self.plot_polar_sonar_image(sonar_matrix)
         self.plot_targets_from_sonar(sonar_matrix, sonar_rvec, sonar_tvec, sonar_err)
 
-            # TODO: Calculate transformation between camera + sonar frames and plot those images! (Really, just labeled sonar points onto camera frame ... though expected location of sonar targets onto sonar frame would be cool too!)!
+        # TODO: Calculate transformation between camera + sonar frames
+        #       and plot those images! (Really, just labeled sonar points
+        #       onto camera frame ... though expected location of sonar
+        #       targets onto sonar frame would be cool too!)!
         if sonar_rvec is not None and camera_rvec is not None:
             sonar_rot, _ = cv2.Rodrigues(sonar_rvec)
             camera_rot, _ = cv2.Rodrigues(camera_rvec)
@@ -766,8 +781,6 @@ class SensorWindow(QtWidgets.QMainWindow):
             print("R = {}, T = {}".format(cs_rotation, cs_translation))
             cs_euler = euler_from_rot(cs_rotation)
             print("Euler = {}".format(list(map(np.degrees, cs_euler))))
-
-
 
     def setup_callbacks(self):
         pass
@@ -808,8 +821,11 @@ class SensorWindow(QtWidgets.QMainWindow):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="GUI for manually labeling imaging sonar calibration data")
-    parser.add_argument("outdir", help="name of file to save manually generated labels. If file already exists, will resume from previous session")
+    description = "GUI for manually labeling imaging sonar calibration data"
+    parser = argparse.ArgumentParser(description=description)
+    outdir_help = ("name of file to save manually generated labels. If file "
+                   "already exists, will resume from previous session")
+    parser.add_argument("outdir", help=outdir_help)
     parser.add_argument("bagfile", help="Path to single bagfile")
 
     args = parser.parse_args()
@@ -825,8 +841,8 @@ if __name__ == "__main__":
     import signal
     signal.signal(signal.SIGINT, signal.SIG_DFL)
 
-    camera_info_topic = "/raven/left/camera_info"  # sensor_msgs/CameraInfo
-    camera_image_topic = "/raven/left/image_raw"  # sensor_msgs/Image
+    camera_info_topic = "/raven/stereo/left/camera_info"  # sensor_msgs/CameraInfo
+    camera_image_topic = "/raven/stereo/left/image_raw"  # sensor_msgs/Image
     sonar_image_topic = "/raven/oculus/sonar_image"  # imaging_sonar_msgs/SonarImage
 
     app = QtWidgets.QApplication(sys.argv)
