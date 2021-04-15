@@ -10,6 +10,7 @@ import cv2
 import cv2.aruco
 
 import rosbag
+import rospy
 from sensor_msgs.msg import Image
 import cv_bridge
 
@@ -22,8 +23,11 @@ from matplotlib.backends.backend_qt5agg import FigureCanvas
 from matplotlib.backends.backend_qt5agg import NavigationToolbar2QT
 
 import imaging_sonar_calibration
-import imaging_sonar_calibration.calibration
+import imaging_sonar_calibration.calibration as isc
 import imaging_sonar_msgs.msg
+
+import charuco_stereo_calibration
+import charuco_stereo_calibration.calibration as calib
 
 
 def euler_from_rot(rot):
@@ -109,7 +113,11 @@ class SensorWindow(QtWidgets.QMainWindow):
         self.plot_charuco_target()
 
     def setup_data(self, bagfile):
-        self.data_gen = imaging_sonar_calibration.calibration.generate_sensor_pairs(bagfile)
+        rospy.logwarn("SensorWindow.setup_data")
+        self.data_gen = isc.generate_sensor_pairs(bagfile,
+                                                  self.camera_info_topic,
+                                                  self.camera_image_topic,
+                                                  self.sonar_image_topic)
         self.bridge = cv_bridge.CvBridge()
         self.current_timestamp = None
 
@@ -120,6 +128,7 @@ class SensorWindow(QtWidgets.QMainWindow):
 
 
     def setup_layout(self):
+        rospy.logwarn("SensorWindow.setup_layout")
         self.layout = QtWidgets.QVBoxLayout(self._main)
 
         ###################
@@ -680,6 +689,56 @@ class SensorWindow(QtWidgets.QMainWindow):
         self.save_state()
         self.update_plots()
 
+    # TODO: Refactor this to use calib._generate_frame
+    def _detect_charuco(self):
+
+        # TODO: Maybe pull the aruco/charuco calculations out somewhere else?
+        #    That's a little complicated because I want to plot the
+        #    intermediate data products...
+
+        # First, find locations of aruco markers in the image
+        aruco_corners, aruco_ids, rejected_points = cv2.aruco.detectMarkers(
+            self.camera_data, self.aruco_dict)
+
+        if len(aruco_corners) == 0:
+            return (aruco_corners, aruco_ids, None, None, None, None)
+
+        aruco_ids, aruco_corners = calib.deduplicate_aruco(self.charuco_board,
+                                                           aruco_ids,
+                                                           aruco_corners)
+
+        # Using the aruco tags, find charuco corners
+        retval, charuco_corners, charuco_ids = cv2.aruco.interpolateCornersCharuco(
+            aruco_corners, aruco_ids, self.camera_data, self.charuco_board)
+        if charuco_corners is None:
+            return (aruco_corners, aruco_ids, None, None, None, None)
+
+        # TODO: subpixel refinement after interpolate corners?
+
+        # Filter the detected corners to throw out bad corners due to
+        # duplicate tags
+        valid_charuco = [(idx, corner)
+                         for idx, corner in zip(charuco_ids, charuco_corners)
+                         if calib.is_corner_valid(self.charuco_board, idx[0], aruco_ids,
+                                        aruco_corners)]
+        print("out of {} corners, {} are valid".format(len(charuco_corners), len(valid_charuco)))
+        if len(valid_charuco) == 0:
+            return (aruco_corners, aruco_ids, None, None, None, None)
+
+        # Finally, using charuco corners, determine the pose of the board
+        valid_charuco_ids, valid_charuco_corners = map(np.array,
+                                                       zip(*valid_charuco))
+        camera_matrix = np.reshape(self.camera_info.K, (3,3))
+        res = cv2.aruco.estimatePoseCharucoBoard(
+            valid_charuco_corners, valid_charuco_ids, self.charuco_board,
+            camera_matrix, self.camera_info.D, None, None, False)
+        success, camera_rvec, camera_tvec = res
+
+        if not success:
+            camera_rvec, camera_tvec = None, None
+
+        return (aruco_corners, aruco_ids, valid_charuco_corners,
+                valid_charuco_ids, camera_rvec, camera_tvec)
 
     def update_plots(self):
         print("Showing sonar data at timestamp: {}".format(self.current_timestamp))
@@ -693,26 +752,7 @@ class SensorWindow(QtWidgets.QMainWindow):
             self.good_label.setText("label: Unknown")
         self.good_label.setPalette(palette)
 
-
-        # TODO: Maybe pull the aruco/charuco calculations out somewhere else?
-        # First, find locations of aruco markers in the image
-        aruco_corners, aruco_ids, rejected_points = cv2.aruco.detectMarkers(
-            self.camera_data, self.aruco_dict)
-        # Using the aruco tags, find charuco corners
-        if len(aruco_corners) > 0:
-            retval, charuco_corners, charuco_ids = cv2.aruco.interpolateCornersCharuco(
-                aruco_corners, aruco_ids, self.camera_data, self.charuco_board)
-        else:
-            charuco_corners, charuco_ids = None, None
-        # Using charuco corners, determine the pose of the board
-        success = False
-        if charuco_corners is not None:
-            camera_matrix = np.reshape(self.camera_info.K, (3,3))
-            success, camera_rvec, camera_tvec = cv2.aruco.estimatePoseCharucoBoard(
-                charuco_corners, charuco_ids, self.charuco_board, camera_matrix,
-                self.camera_info.D, None, None, False)
-        if not success:
-            camera_rvec, camera_tvec = None, None
+        aruco_corners, aruco_ids, charuco_corners, charuco_ids, camera_rvec, camera_tvec = self._detect_charuco()
 
         ######################
         # Update the figures
