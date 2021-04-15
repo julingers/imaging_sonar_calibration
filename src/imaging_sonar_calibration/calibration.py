@@ -106,7 +106,8 @@ def image_from_sonar3d(points):
     angles = np.arctan2(yy, xx)
     return np.array([angles, ranges])
 
-def estimateTargetPose(target_points, sonar_points):
+def estimateTargetPose(target_points, sonar_points, range_resolution,
+                       angle_resolution):
     # Initialize the rotation s.t. the target's frame is aligned
     # with the sonar's frame; this helps avoid falling into a local
     # minimum with the target normal pointed away from the sonar
@@ -119,11 +120,14 @@ def estimateTargetPose(target_points, sonar_points):
     initial = (1.2, 1.2, -1.2, 0.0, 0.0, 0.0)
     err0 = calc_projection_error(target_points, sonar_points, initial)
     print("Initial error: {}".format(err0))
-    res = scipy.optimize.minimize(lambda x: calc_projection_error(target_points,
-                                                                  sonar_points, x),
-                                  initial, method='Nelder-Mead')
+
+    fn = lambda x: calc_projection_error(target_points, sonar_points, x,
+                                         range_resolution, angle_resolution)
+    res = scipy.optimize.minimize(fn, initial, method='Nelder-Mead')
+
     #print(res)
-    errN = calc_projection_error(target_points, sonar_points, res.x)
+    errN = calc_projection_error(target_points, sonar_points, res.x,
+                                 range_resolution, angle_resolution)
     print("Final error: {}".format(errN))
 
     rvec = np.reshape(res.x[0:3], (3,1))
@@ -143,7 +147,7 @@ def calc_projection_error(target_points, sonar_points, transform,
     target_points -- (3,N) np.ndarray. points in the target's frame
                      (will usually be planar, but not required!)
     sonar_points -- (2,N) np.ndarray. Corresponding points in the sonar image.
-                   1st column angles, 2nd is ranges. (in radians, meters, NOT pixels)
+                   1st row angles, 2nd is ranges. (in radians, meters, NOT pixels)
     transform -- rotation and transformation from the sonar frame
                  (x fwd, y right, z down) to the target frame
     range_resolution -- (in meters)

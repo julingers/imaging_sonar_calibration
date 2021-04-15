@@ -932,8 +932,22 @@ class SensorWindow(QtWidgets.QMainWindow):
                 target_points.append([coord[0], coord[1], 0])
             target_points = np.transpose(np.array(target_points))
 
+            # The sonar has constant range resolution, but angle-dependent
+            # azimuth resolution. For now, just take average.
+            rr = np.array(self.sonar_image.ranges)
+            dr = rr[1:] - rr[0:-1]
+            aa = np.array(self.sonar_image.azimuth_angles)
+            da = aa[1:] - aa[0:-1]
+            range_resolution = np.mean(dr)
+            angle_resolution = np.mean(da)
+
+            print("dRange = {}, dAzimuth = {}".format(range_resolution, angle_resolution))
+            print("Sonar image has {} ranges, and {} angles"
+                  .format(len(self.sonar_image.ranges),
+                          len(self.sonar_image.azimuth_angles)))
+
             sonar_err, sonar_rvec, sonar_tvec = isc.estimateTargetPose(
-                target_points, labeled_points)
+                target_points, labeled_points, range_resolution, angle_resolution)
         else:
             sonar_err, sonar_rvec, sonar_tvec = None, None, None
 
