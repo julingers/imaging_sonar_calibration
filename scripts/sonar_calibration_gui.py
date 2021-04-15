@@ -1,6 +1,7 @@
 #! /usr/bin/env python3
 
 import argparse
+import cycler
 import numpy as np
 import os
 import pickle
@@ -455,16 +456,51 @@ class SensorWindow(QtWidgets.QMainWindow):
 
         self.charuco_annotated_camera_canvas.draw()
 
-    def plot_camera_targets_from_sonar(self, rvec, tvec):
+    def plot_camera_targets_from_sonar(self, cs_rot, cs_trans):
         """
         Update the figure that shows the position of the labeled sonar
         targets superimposed on the camera data, using the calculated
         camera/sonar transformation.
+
+        * cs_rot -- rotation matrix from sonar to camera frames
+        * cs_trans -- translation vector from sonar to camera frames
         """
         self.camera_annotated_sonar_ax.cla()
         self.camera_annotated_sonar_ax.axis('off')
         self.camera_annotated_sonar_ax.imshow(self.camera_data, cmap="gray")
-        # TODO!! Actually draw something =)
+
+        color_cycler = cycler.cycler(color=['r','g','m','g', 'y'])
+        my_cycler = color_cycler()
+
+        if self.current_timestamp in self.sonar_labels:
+            points = self.sonar_labels[self.current_timestamp]
+            for label, coord in points.items():
+                azi_deg, rr = coord
+                azi_rad = np.radians(azi_deg)
+                elev_rads = np.arange(np.radians(-15.0), np.radians(15.0),
+                                      np.radians(1.0))
+                label_color = next(my_cycler)['color']
+                for elev_rad in elev_rads:
+
+                    # X is forward
+                    zz = rr * np.sin(elev_rad)
+                    xx = rr * np.cos(elev_rad) * np.cos(azi_rad)
+                    yy = rr * np.cos(elev_rad) * np.sin(azi_rad)
+                    sonar_point = np.reshape([xx, yy, zz], (3,1))
+                    world_coord = cs_trans + cs_rot @ sonar_point
+
+                    camera_matrix = np.reshape(self.camera_info.K, (3,3))
+                    image_coord, _ = cv2.projectPoints(world_coord, 0*cs_trans, 0*cs_trans,
+                                                       camera_matrix, self.camera_info.D)
+                    ix, iy = image_coord[0][0]
+                    # don't plot points outside the FOV
+                    nrows, ncols = self.camera_data.shape
+                    if ix >= 0 and ix < ncols and iy >= 0 and iy < nrows:
+                        self.camera_annotated_sonar_ax.plot(ix, iy, '.',
+                                                            color=label_color)
+                # Intentionally plot the label for the last point drawn
+                self.camera_annotated_sonar_ax.text(ix, iy, label, color='black')
+
         self.camera_annotated_sonar_canvas.draw()
 
     def plot_camera_targets_from_camera(self, rvec, tvec):
@@ -487,17 +523,17 @@ class SensorWindow(QtWidgets.QMainWindow):
                          .format(rvec[0][0], rvec[1][0], rvec[2][0],
                                  tvec[0][0], tvec[1][0], tvec[2][0]))
             self.charuco_pose_label.setText(pose_text)
-            for label, board_coord in self.sonar_coords.items():
-                object_points = np.array([board_coord[0], board_coord[1], 0])
+            for label, (cx, cy) in self.sonar_coords.items():
+                target_point = np.reshape([cx, cy, 0], (3,1))
                 # Option 1: object points relative to the board, using
                 # rvec/tvec from estimatePose to transform into camera frame
-                image_coord, _  = cv2.projectPoints(object_points, rvec, tvec,
-                                                    camera_matrix, self.camera_info.D)
-                xx, yy = image_coord[0][0]
+                # image_coord, _  = cv2.projectPoints(object_points, rvec, tvec,
+                #                                    camera_matrix, self.camera_info.D)
+                # xx, yy = image_coord[0][0]
 
                 # Option 2: use rvec tvec to transform points into camera frame,
                 # project only corrects for distortion
-                world_coord = tvec + rot @  np.reshape(object_points, (3,1))
+                world_coord = tvec + rot @ target_point
                 image_coord, _ = cv2.projectPoints(world_coord, 0*rvec, 0*tvec,
                                                    camera_matrix, self.camera_info.D)
                 xx, yy = image_coord[0][0]
@@ -605,10 +641,12 @@ class SensorWindow(QtWidgets.QMainWindow):
                                   tvec[0][0], tvec[1][0], tvec[2][0]))
             self.sonar_pose_label.setText(label_text)
             self.sonar_err_label.setText("Reprojection error: {:.2f}".format(err))
-            for label, coord in self.sonar_coords.items():
-                target_point = np.reshape([coord[0], coord[1], 0], (3,1))
-                pt_sf = tvec + rot @ target_point
-                pt_if = isc.image_from_sonar3d(pt_sf)
+            # Project points in the charuco board's coordinate frame
+            #
+            for label, (cx, cy) in self.sonar_coords.items():
+                target_point = np.reshape([cx, cy, 0], (3,1))
+                pt_sf = tvec + rot @ target_point  # sonar instrument frame
+                pt_if = isc.image_from_sonar3d(pt_sf)  # sonar image frame
                 th = pt_if[0]
                 rr = pt_if[1]
                 theta_in_range = (th >= min_th) and (th <= max_th)
@@ -835,7 +873,8 @@ class SensorWindow(QtWidgets.QMainWindow):
 
     def update_plots(self):
         print("Showing sonar data at timestamp: {}".format(self.current_timestamp))
-        self.timestamp_label.setText("Sonar timestamp: {:02f}".format(self.current_timestamp))
+        self.timestamp_label.setText("Sonar timestamp: {:02f}"
+                                     .format(self.current_timestamp))
         palette = QtGui.QPalette()
         if self.current_timestamp in self.good_timestamps:
             palette.setColor(QtGui.QPalette.Window, QtGui.QColor('green'))
@@ -893,14 +932,16 @@ class SensorWindow(QtWidgets.QMainWindow):
                 target_points.append([coord[0], coord[1], 0])
             target_points = np.transpose(np.array(target_points))
 
-            sonar_err, sonar_rvec, sonar_tvec = isc.estimateTargetPose(target_points, labeled_points)
+            sonar_err, sonar_rvec, sonar_tvec = isc.estimateTargetPose(
+                target_points, labeled_points)
         else:
             sonar_err, sonar_rvec, sonar_tvec = None, None, None
 
 
         self.plot_sonar_image(sonar_matrix, extent_degrees)
         self.plot_polar_sonar_image(sonar_matrix)
-        self.plot_sonar_targets_from_sonar(sonar_matrix, sonar_rvec, sonar_tvec, sonar_err)
+        self.plot_sonar_targets_from_sonar(sonar_matrix, sonar_rvec,
+                                           sonar_tvec, sonar_err)
 
         # TODO: Calculate transformation between camera + sonar frames
         #       and plot those images! (Really, just labeled sonar points
@@ -916,6 +957,9 @@ class SensorWindow(QtWidgets.QMainWindow):
             cs_euler = euler_from_rot(cs_rotation)
             print("Euler = {}".format(list(map(np.degrees, cs_euler))))
 
+        self.plot_camera_targets_from_sonar(cs_rotation, cs_translation)
+
+        self.plot_sonar_targets_from_camera(sonar_matrix, sonar_rvec, sonar_tvec, sonar_err)
 
 
     def setup_callbacks(self):

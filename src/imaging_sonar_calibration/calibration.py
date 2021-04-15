@@ -115,7 +115,7 @@ def estimateTargetPose(target_points, sonar_points):
     #    (1) magnitude <= 2pi, (2) normal must be pointing towards the sonar.
     #    * 1 is probably best done by after-the-fact normalization
     #      (bounds would just create local extrema along the bounds)
-    #    * 2 is
+    #    * 2 is ???
     initial = (1.2, 1.2, -1.2, 0.0, 0.0, 0.0)
     err0 = calc_projection_error(target_points, sonar_points, initial)
     print("Initial error: {}".format(err0))
