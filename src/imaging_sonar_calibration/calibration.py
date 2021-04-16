@@ -123,9 +123,16 @@ def estimateTargetPose(target_points, sonar_points, range_resolution,
 
     fn = lambda x: calc_projection_error(target_points, sonar_points, x,
                                          range_resolution, angle_resolution)
-    res = scipy.optimize.minimize(fn, initial, method='Nelder-Mead')
+    opt = {'maxiter':3000}
+    res = scipy.optimize.minimize(fn, initial, method='Nelder-Mead', options=opt)
+    print("\nfirst pass:\n")
+    print(res)
+    if res.status != 0 or res.fun > 100:
+        print("Optimization did not terminate successfully, or error too large. Trying 2nd pass")
+        res = scipy.optimize.minimize(fn, res.x, method='Nelder-Mead', options=opt)
+        print("\nsecond pass:\n")
+        print(res)
 
-    #print(res)
     errN = calc_projection_error(target_points, sonar_points, res.x,
                                  range_resolution, angle_resolution)
     print("Final error: {}".format(errN))
@@ -168,5 +175,5 @@ def calc_projection_error(target_points, sonar_points, transform,
     # print("Angle errors: ", d_angle)
     d_range = (sonar_points[1,:] - target_image_frame[1,:]) / range_resolution
     # print("Range errors: ", d_range)
-    err = np.sum(d_angle*d_angle + d_range*d_range)
+    err = np.sum(np.sqrt(d_angle*d_angle + d_range*d_range))
     return err

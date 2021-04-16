@@ -78,8 +78,7 @@ class SonarTranslator(object):
     def callback(self, image_msg):
         header = Header()
         frame_id = rospy.get_param("~frame_id", "sonar")
-        header.frame_id = frame_id
-        header.stamp = image_msg.header.stamp
+        header = image_msg.header
 
         if image_msg.data_size != 1:
             raise Exception("NYI: mult-byte intensity data")
