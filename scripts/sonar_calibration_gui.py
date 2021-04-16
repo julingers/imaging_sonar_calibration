@@ -206,8 +206,6 @@ class SensorWindow(QtWidgets.QMainWindow):
         self.sonar_annotated_sonar_ax.axis('off')
         self.sonar_annotated_sonar_canvas = FigureCanvas(
             self.sonar_annotated_sonar_fig)
-        self.sonar_annotated_sonar_toolbar = NavigationToolbar(
-            self.sonar_annotated_sonar_canvas, self)
 
         # Figure showing expected locations of the sonar targets on the
         # sonar image, using the charuco-derived board position
@@ -216,8 +214,6 @@ class SensorWindow(QtWidgets.QMainWindow):
         self.sonar_annotated_camera_ax.axis('off')
         self.sonar_annotated_camera_canvas = FigureCanvas(
             self.sonar_annotated_camera_fig)
-        self.sonar_annotated_camera_toolbar = NavigationToolbar(
-            self.sonar_annotated_camera_canvas, self)
 
 
         camera_camera_col = QtWidgets.QVBoxLayout()
@@ -241,7 +237,6 @@ class SensorWindow(QtWidgets.QMainWindow):
         sonar_sonar_col.addWidget(self.sonar_pose_label)
         sonar_sonar_col.addWidget(self.sonar_err_label)
         sonar_sonar_col.addWidget(self.sonar_annotated_sonar_canvas)
-        sonar_sonar_col.addWidget(self.sonar_annotated_sonar_toolbar)
 
         sonar_camera_col = QtWidgets.QVBoxLayout()
         sonar_camera_col_label = QtWidgets.QLabel("Camera-derived locations")
@@ -406,7 +401,7 @@ class SensorWindow(QtWidgets.QMainWindow):
             x = xx * scale
             # Correct for board's origin is lower-left, but image's is upper-left
             y = ypixels - yy * scale
-            self.target_ax.text(x, y, label, color='red', fontsize=10,
+            self.target_ax.text(x, y, label, color='red', fontsize=16,
                 horizontalalignment='center', verticalalignment='center')
 
     def plot_raw_camera_data(self):
@@ -496,7 +491,7 @@ class SensorWindow(QtWidgets.QMainWindow):
                     # don't plot points outside the FOV
                     nrows, ncols = self.camera_data.shape
                     if ix >= 0 and ix < ncols and iy >= 0 and iy < nrows:
-                        self.camera_annotated_sonar_ax.plot(ix, iy, '.',
+                        self.camera_annotated_sonar_ax.plot(ix, iy, '.', ms=1,
                                                             color=label_color)
                 # Intentionally plot the label for the last point drawn
                 self.camera_annotated_sonar_ax.text(ix, iy, label, color='black')
@@ -547,18 +542,46 @@ class SensorWindow(QtWidgets.QMainWindow):
 
         self.camera_annotated_camera_canvas.draw()
 
-    def plot_sonar_image(self, data, extent):
+    def plot_sonar_image(self, data, extent, rvec, tvec):
         """
         Plot sonar image in rectangular plot.
         This is the axis that will be used for human annotations.
         """
-        if self.sonar_image_artist is None:
-            self.sonar_image_artist = self.sonar_image_ax.imshow(
+        self.sonar_image_ax.cla()
+
+
+        self.sonar_image_ax.imshow(
                 data, cmap='inferno', vmin=0, vmax=128,
                 extent=extent, aspect="auto",
                 interpolation="none", origin="lower")
-        else:
-            self.sonar_image_artist.set_data(data)
+
+        # Plot the human-provided labels
+        if self.current_timestamp in self.sonar_labels:
+            points = self.sonar_labels[self.current_timestamp]
+            for label, coord in points.items():
+                theta_deg, rr = coord
+                self.sonar_image_ax.plot(theta_deg, rr, marker='o', ms=8,
+                                         c='white', fillstyle='none')
+
+        # Plot the projected location of the targets
+        if rvec is not None:
+            rot, _ = cv2.Rodrigues(rvec)
+            # Project points in the charuco board's coordinate frame
+            for label, (cx, cy) in self.sonar_coords.items():
+                target_point = np.reshape([cx, cy, 0], (3,1))
+                pt_sf = tvec + rot @ target_point  # sonar instrument frame
+                pt_if = isc.image_from_sonar3d(pt_sf)  # sonar image frame
+                th_deg = np.degrees(pt_if[0])
+                rr = pt_if[1]
+                min_th, max_th, min_range, max_range = extent
+                theta_in_range = (th_deg >= min_th) and (th_deg <= max_th)
+                range_in_range = (rr >= min_range) and (rr <= max_range)
+                if theta_in_range and range_in_range:
+                    self.sonar_image_ax.plot(th_deg, rr, 'g.',
+                                             markersize=4)
+                    self.sonar_image_ax.text(th_deg, rr, label,
+                                             c='white', fontsize=6)
+
         self.sonar_image_canvas.draw()
 
     def plot_polar_sonar_image(self, data):
@@ -924,7 +947,7 @@ class SensorWindow(QtWidgets.QMainWindow):
         else:
             labeled_points = None
 
-        if labeled_points is not None :
+        if labeled_points is not None:
 
             target_points = []
             for label in labels:
