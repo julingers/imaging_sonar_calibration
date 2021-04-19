@@ -106,8 +106,30 @@ def image_from_sonar3d(points):
     angles = np.arctan2(yy, xx)
     return np.array([angles, ranges])
 
+def estimateTargetTranslation(target_points, sonar_points, range_resolution,
+                       angle_resolution, rvec, initial_tvec):
+    err0 = calc_projection_error(target_points, sonar_points, rvec, initial_tvec,
+                                 range_resolution, angle_resolution)
+    print("\nInitial error: {}".format(err0))
+
+    fn = lambda x: calc_projection_error(target_points, sonar_points,
+                                         rvec, x,
+                                         range_resolution, angle_resolution)
+    opt = {'maxiter':3000}
+    res = scipy.optimize.minimize(fn, initial_tvec, method='Nelder-Mead', options=opt)
+    if res.status != 0 or res.fun > 100:
+        print("Optimization did not terminate successfully, or error too large. Trying 2nd pass")
+        res = scipy.optimize.minimize(fn, res.x, method='Nelder-Mead', options=opt)
+
+    tvec = np.reshape(res.x, (3,1))
+    errN = calc_projection_error(target_points, sonar_points, rvec, tvec,
+                                 range_resolution, angle_resolution)
+    print("Final error: {}".format(errN))
+
+    return res.fun, tvec
+
 def estimateTargetPose(target_points, sonar_points, range_resolution,
-                       angle_resolution):
+                       angle_resolution, initial):
     # Initialize the rotation s.t. the target's frame is aligned
     # with the sonar's frame; this helps avoid falling into a local
     # minimum with the target normal pointed away from the sonar
@@ -117,33 +139,32 @@ def estimateTargetPose(target_points, sonar_points, range_resolution,
     #    * 1 is probably best done by after-the-fact normalization
     #      (bounds would just create local extrema along the bounds)
     #    * 2 is ???
-    initial = (1.2, 1.2, -1.2, 0.0, 0.0, 0.0)
-    err0 = calc_projection_error(target_points, sonar_points, initial)
-    print("Initial error: {}".format(err0))
+    rvec = initial[0:3]
+    tvec = initial[3:6]
+    err0 = calc_projection_error(target_points, sonar_points, rvec, tvec,
+                                 range_resolution, angle_resolution)
+    print("\nInitial error: {}".format(err0))
+    print("(Using rvec = {}, tvec = {}".format(rvec, tvec))
 
-    fn = lambda x: calc_projection_error(target_points, sonar_points, x,
+    fn = lambda x: calc_projection_error(target_points, sonar_points, x[0:3], x[3:6],
                                          range_resolution, angle_resolution)
     opt = {'maxiter':3000}
     res = scipy.optimize.minimize(fn, initial, method='Nelder-Mead', options=opt)
-    print("\nfirst pass:\n")
-    print(res)
     if res.status != 0 or res.fun > 100:
         print("Optimization did not terminate successfully, or error too large. Trying 2nd pass")
         res = scipy.optimize.minimize(fn, res.x, method='Nelder-Mead', options=opt)
-        print("\nsecond pass:\n")
-        print(res)
-
-    errN = calc_projection_error(target_points, sonar_points, res.x,
-                                 range_resolution, angle_resolution)
-    print("Final error: {}".format(errN))
 
     rvec = np.reshape(res.x[0:3], (3,1))
     tvec = np.reshape(res.x[3:6], (3,1))
-    return errN, rvec, tvec
+    errN = calc_projection_error(target_points, sonar_points, rvec, tvec,
+                                 range_resolution, angle_resolution)
+    print("Final error: {}".format(errN))
+
+    return res.fun, rvec, tvec
 
 
-def calc_projection_error(target_points, sonar_points, transform,
-        range_resolution = 0.0028, angle_resolution=0.0045):
+def calc_projection_error(target_points, sonar_points, rvec, tvec,
+                          range_resolution, angle_resolution):
     """
     Calculate the sum-squared reprojection error between corresponding points in the
     target frame and in the sonar image, given the input transform.
@@ -160,8 +181,8 @@ def calc_projection_error(target_points, sonar_points, transform,
     range_resolution -- (in meters)
     angle_resolution -- (in radians)
     """
-    rvec = np.reshape(transform[0:3], (3,1))
-    tvec = np.reshape(transform[3:6], (3,1))
+    rvec = np.reshape(rvec, (3,1))
+    tvec = np.reshape(tvec, (3,1))
     rot, _ = cv2.Rodrigues(rvec)
 
     # Calculate target point locations in image, in meters/radians

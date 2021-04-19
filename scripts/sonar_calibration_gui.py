@@ -13,6 +13,7 @@ import cv2.aruco
 import rosbag
 import rospy
 from sensor_msgs.msg import Image
+import tf
 import cv_bridge
 
 import PyQt5
@@ -31,16 +32,6 @@ import charuco_stereo_calibration
 import charuco_stereo_calibration.calibration as calib
 
 
-def euler_from_rot(rot):
-    """
-    Return euler angles from rotation matrix.
-    (roll, pitch, yaw)
-    """
-    mag = np.sqrt(rot[0,0]**2 + rot[1,0]**2)
-    roll = np.arctan2(rot[2,1], rot[2,2])
-    pitch = np.arctan2(-rot[2,0], mag)
-    yaw = np.arctan2(rot[1,0], rot[0,0])
-    return roll, pitch, yaw
 
 class NavigationToolbar(NavigationToolbar2QT):
     """
@@ -473,6 +464,7 @@ class SensorWindow(QtWidgets.QMainWindow):
         self.camera_annotated_sonar_ax.axis('off')
         self.camera_annotated_sonar_ax.imshow(self.camera_data, cmap="gray")
 
+        # TODO: Better color cycler =)
         color_cycler = cycler.cycler(color=['r','g','m','g', 'y'])
         my_cycler = color_cycler()
 
@@ -820,6 +812,7 @@ class SensorWindow(QtWidgets.QMainWindow):
 
 
     def handle_print_button(self):
+        print("Saving plots!")
         target_filename = "{}/{}_target.png".format(self.outdir,
                                                     self.current_timestamp)
         self.target_fig.savefig(target_filename)
@@ -961,6 +954,148 @@ class SensorWindow(QtWidgets.QMainWindow):
             self.good_label.setText("label: Unknown")
         self.good_label.setPalette(palette)
 
+
+    def get_plottable_sonar(self):
+        # type: None -> (np.ndarray, List]
+        """
+        Reshape the most recent sonar image into the right format to
+        sent to plt.imshow, and determine the appropriate extent.
+
+        * sonar_matrix: intensities
+        * extent_degrees: [min_th, max_th, min_range, max_range]
+        """
+        assert(self.sonar_image.data_size == 1)
+        # Convert from bytes in message field to numpy array
+        n_ranges = len(self.sonar_image.ranges)
+        n_angles = len(self.sonar_image.azimuth_angles)
+        sonar_matrix = np.array([bb for bb in self.sonar_image.intensities])
+        sonar_matrix = np.reshape(sonar_matrix, (n_ranges, n_angles))
+
+        # Annoyingly, polar plots in matplotlib live in degrees,
+        # So before plotting, I'm converting everythign to degrees.
+        # This includes the labeled points...
+        extent_degrees = [np.degrees(self.sonar_image.azimuth_angles[0]),
+                          np.degrees(self.sonar_image.azimuth_angles[-1]),
+                          self.sonar_image.ranges[0],
+                          self.sonar_image.ranges[-1]]
+
+        return sonar_matrix, extent_degrees
+
+
+    def get_sonar_resolution(self):
+        """
+        The sonar has constant range resolution, but angle-dependent
+        azimuth resolution. For now, just take average.
+
+        * range_resolution
+        * angle_resolution: in radians
+        """
+        rr = np.array(self.sonar_image.ranges)
+        dr = rr[1:] - rr[0:-1]
+        aa = np.array(self.sonar_image.azimuth_angles)
+        da = aa[1:] - aa[0:-1]
+        range_resolution = np.mean(dr)
+        angle_resolution = np.mean(da)
+
+        print("dRange = {}, dAzimuth = {}".format(range_resolution,
+                                                  angle_resolution))
+        print("Sonar image has {} ranges, and {} angles"
+              .format(len(self.sonar_image.ranges),
+                      len(self.sonar_image.azimuth_angles)))
+        return range_resolution, angle_resolution
+
+
+    # There are several different ways of doing the minimization, so pull them
+    # out into their own functions.
+    def calibrate_sonar(self, camera_rvec, camera_tvec):
+        # type: None ->
+        """
+        I've found that its more stable to direcly solve for the camera->sonar
+        transformation than to try to solve for the sonar->board transform
+        and then chain them. I think this is because we can start the former
+        optimization with a much better prior, so it's likely to land in the
+        correct local minimum.
+
+        I've also found it more stable if we first solve for the translation,
+        holding rotation constant, and then solve for the full pose.
+
+        * sonar_points: locations of the detected points in the sonar frame
+        * cs_rvec: rotation to align
+        * cs_tvec: vector from camera frame to sonar frame
+
+        """
+        have_labels = self.current_timestamp in self.sonar_labels
+        have_camera = camera_rvec is not None
+        if not have_labels or not have_camera:
+            return None, None, None, None, None, None
+
+        # the locations of the target points in the sonar_, camera_ and target_ frames.
+        camera_rot, _ = cv2.Rodrigues(camera_rvec)
+        sonar_points, target_points = self.get_sonar_target_correspondences()
+        camera_points = camera_tvec + camera_rot @ target_points
+
+        range_resolution, angle_resolution = self.get_sonar_resolution()
+
+
+        # Initialize the sonar to be aligned with camera axis.
+        # There's a rotation here because the camera has
+        # X-right, but sonar is X-fwd. rvec is the Rodrigues representation
+        # of the rotation required to rotate the sonar
+        # frame with the camera, since we are solving for the transform
+        # for X_camera = tvec + rot @ X_sonar
+        # magnitude = 2*pi/3 about the [1,1,1] vector.
+        init_rvec = (1.2092, 1.2092, 1.2092)
+        init_tvec = (0, 0, 0)
+        cs_err, cs_tvec = isc.estimateTargetTranslation(
+            camera_points, sonar_points, range_resolution,
+            angle_resolution, init_rvec, init_tvec)
+        print("translation-only minimization: T = {}".format(cs_tvec))
+
+        initial = [init_rvec[0], init_rvec[1], init_rvec[2],
+                   cs_tvec[0][0], cs_tvec[1][0], cs_tvec[2][0]]
+        cs_err, cs_rvec, cs_tvec = isc.estimateTargetPose(
+            camera_points, sonar_points, range_resolution,
+            angle_resolution, initial)
+        print("Full minimization: R = {}, T = {}".format(cs_rvec, cs_tvec))
+        cs_rot,_ = cv2.Rodrigues(cs_rvec)
+
+        yaw, pitch, roll = tf.transformations.euler_from_matrix(np.transpose(cs_rot))
+        dx, dy, dz = cs_tvec[0][0], cs_tvec[1][0], cs_tvec[2][0]
+        print("Final ROS XYZ: {:03f} {:03f} {:03f}".format(dx, dy, dz))
+        print("Final ROS YPR: {:03f} {:03f} {:03f}".format(yaw, pitch, roll))
+        print()
+
+        # TODO: Calculate sonar-> target from camera->sonar and camera->target
+        sonar_tvec = cs_tvec + cs_rot @ camera_tvec
+        sonar_rot = cs_rot @ camera_rot
+        sonar_rvec, _ = cv2.Rodrigues(sonar_rot)
+
+        return sonar_points, target_points, cs_rvec, cs_tvec, sonar_rvec, sonar_tvec
+
+
+
+    def get_sonar_target_correspondences(self):
+        # Find corresponding points in sonar and target frames
+        # I'm sure there's a better way to do this, but I'm blanking on it
+        points = self.sonar_labels[self.current_timestamp]
+        angles = []
+        ranges = []
+        target_points = []
+        for label, (angle_deg, pt_range) in points.items():
+            angles.append(np.radians(angle_deg))
+            ranges.append(pt_range)
+            coord = self.sonar_coords[label]
+            target_points.append([coord[0], coord[1], 0])
+
+        # angles = np.array([np.radians(nn) for nn, _ in points.values()])
+        # ranges = np.array([nn for _, nn in points.values()])
+        sonar_points = np.array([angles, ranges])
+        target_points = np.transpose(np.array(target_points))
+        return sonar_points, target_points
+
+
+
+
     def update_plots(self):
         print("Showing sonar data at timestamp: {}".format(self.current_timestamp))
         self.timestamp_label.setText("Sonar timestamp: {:02f}"
@@ -978,84 +1113,22 @@ class SensorWindow(QtWidgets.QMainWindow):
                                      charuco_corners, charuco_ids)
         self.plot_camera_targets_from_camera(camera_rvec, camera_tvec)
 
-        assert(self.sonar_image.data_size == 1)
-        # Convert from bytes in message field to numpy array
-        n_ranges = len(self.sonar_image.ranges)
-        n_angles = len(self.sonar_image.azimuth_angles)
-        sonar_matrix = np.array([bb for bb in self.sonar_image.intensities])
-        sonar_matrix = np.reshape(sonar_matrix, (n_ranges, n_angles))
+        sonar_matrix, extent_degrees = self.get_plottable_sonar()
 
-        # Annoyingly, polar plots in matplotlib live in degrees,
-        # So before plotting, I'm converting everythign to degrees.
-        # This includes the labeled points...
-        extent_degrees = [np.degrees(self.sonar_image.azimuth_angles[0]),
-                          np.degrees(self.sonar_image.azimuth_angles[-1]),
-                          self.sonar_image.ranges[0],
-                          self.sonar_image.ranges[-1]]
-
-        # Find the orientation of the board, in the sonar frame!
-        # TODO: Probably need to determine whether an inversion succeeded,
-        #       rather than assuming that it did.
-        if self.current_timestamp in self.sonar_labels:
-            points = self.sonar_labels[self.current_timestamp]
-            labels = list(points.keys())
-
-            # I'm sure there's a better way to do this, but I'm blanking on it
-            angles = np.array([np.radians(nn) for nn, _ in points.values()])
-            ranges = np.array([nn for _, nn in points.values()])
-
-            labeled_points = np.array([angles, ranges])
-        else:
-            labeled_points = None
-
-        if labeled_points is not None:
-
-            target_points = []
-            for label in labels:
-                coord = self.sonar_coords[label]
-                target_points.append([coord[0], coord[1], 0])
-            target_points = np.transpose(np.array(target_points))
-
-            # The sonar has constant range resolution, but angle-dependent
-            # azimuth resolution. For now, just take average.
-            rr = np.array(self.sonar_image.ranges)
-            dr = rr[1:] - rr[0:-1]
-            aa = np.array(self.sonar_image.azimuth_angles)
-            da = aa[1:] - aa[0:-1]
-            range_resolution = np.mean(dr)
-            angle_resolution = np.mean(da)
-
-            print("dRange = {}, dAzimuth = {}".format(range_resolution, angle_resolution))
-            print("Sonar image has {} ranges, and {} angles"
-                  .format(len(self.sonar_image.ranges),
-                          len(self.sonar_image.azimuth_angles)))
-
-            sonar_err, sonar_rvec, sonar_tvec = isc.estimateTargetPose(
-                target_points, labeled_points, range_resolution, angle_resolution)
-        else:
-            sonar_err, sonar_rvec, sonar_tvec = None, None, None
-
+        sonar_points, target_points, cs_rvec, cs_tvec, sonar_rvec, sonar_tvec = self.calibrate_sonar(camera_rvec, camera_tvec)
 
         self.plot_sonar_image(sonar_matrix, extent_degrees, sonar_rvec, sonar_tvec)
         self.plot_polar_sonar_image(sonar_matrix)
+        # TODO: Actually provide some sort of error metric.
+        sonar_err = -1.0
         self.plot_sonar_targets_from_sonar(sonar_matrix, sonar_rvec,
                                            sonar_tvec, sonar_err)
 
-        # TODO: Calculate transformation between camera + sonar frames
-        #       and plot those images! (Really, just labeled sonar points
-        #       onto camera frame ... though expected location of sonar
-        #       targets onto sonar frame would be cool too!)!
-        cs_rotation, cs_translation = None, None
-        if sonar_rvec is not None and camera_rvec is not None:
-            sonar_rot, _ = cv2.Rodrigues(sonar_rvec)
-            camera_rot, _ = cv2.Rodrigues(camera_rvec)
-            cs_rotation = camera_rot @ np.transpose(sonar_rot)
-            cs_translation = camera_tvec - cs_rotation @ sonar_tvec
-            print("R = {}, T = {}".format(cs_rotation, cs_translation))
-            cs_euler = euler_from_rot(cs_rotation)
-            print("Euler = {}".format(list(map(np.degrees, cs_euler))))
-
-        self.plot_camera_targets_from_sonar(cs_rotation, cs_translation)
+        if cs_rvec is None:
+            cs_rotation = None
+        else:
+            cs_rotation, _ = cv2.Rodrigues(cs_rvec)
+        self.plot_camera_targets_from_sonar(cs_rotation, cs_tvec)
 
         self.plot_sonar_targets_from_camera(sonar_matrix, sonar_rvec, sonar_tvec, sonar_err)
 
@@ -1128,3 +1201,30 @@ if __name__ == "__main__":
             camera_image_topic, sonar_image_topic)
     window.show()
     sys.exit(app.exec_())
+
+
+old_code = """
+        # This is the original approach, inverting for the board position
+        # directly.
+
+        # We don't have a particularly good initial guess, but we want
+        # solutions that have the board pointing towards us,
+        # so start with assuming that the board is 1m away, facing
+        # the sonar head on.
+        # NOTE: we don't currently check that the returned solution
+        #   is actually reasonable -- it'll give us an answer even if
+        #   there's a degenerate number of sonar targets
+        initial = (1.2, 1.2, -1.2, 1.0, 0.0, 0.0)
+        sonar_err, sonar_rvec, sonar_tvec = isc.estimateTargetPose(
+            target_points, sonar_points, range_resolution, angle_resolution,
+            initial)
+
+        # Calculate transformation between camera + sonar frames
+        # based on the individual sensor->board transformations.
+        sonar_rot, _ = cv2.Rodrigues(sonar_rvec)
+        cs_rotation = camera_rot @ np.transpose(sonar_rot)
+        cs_translation = camera_tvec - cs_rotation @ sonar_tvec
+        cs_euler = tf.transformations.euler_from_matrix(cs_rotation)
+        cs_rvec, _ = cv2.Rodrigues(cs_rotation)
+        print("R = {}, T = {}".format(cs_rvec, cs_translation))
+        """
