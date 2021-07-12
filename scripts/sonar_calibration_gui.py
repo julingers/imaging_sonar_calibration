@@ -727,7 +727,14 @@ class SensorWindow(QtWidgets.QMainWindow):
         # TODO: Should probably undistort it?
         self.camera_data = self.bridge.imgmsg_to_cv2(image_mono, "mono8")
 
-        self.update_plots(False)
+        # This is duplicated in update_plots, but I want to automatically skip
+        # frames that don't have sufficient charuco tags.
+        aruco_corners, aruco_ids, charuco_corners, charuco_ids, camera_rvec, camera_tvec = self._detect_charuco()
+        if camera_rvec is None:
+            print("Automatically skipping.")
+            self.handle_skip_button()
+        else:
+            self.update_plots(False)
 
     def handle_next10_button(self):
         """
