@@ -376,9 +376,9 @@ class SensorWindow(QtWidgets.QMainWindow):
         # the top left corner of the charuco board. Each sonar target is a bolt
         # in the center of a square.
         sonar_targets = {'A1': 0, 'A2': 1, 'A3': 5, 'A4': 6, 'A5': 11,
-                 'B1': 3, 'B2': 4, 'B3': 9, 'B4': 10, 'B5': 15,
-                 'C1': 27, 'C2': 28, 'C3': 33, 'C4': 38, 'C5': 39,
-                 'D1': 31, 'D2': 32, 'D3': 37, 'D4':42, 'D5': 43}
+                         'B1': 3, 'B2': 4, 'B3': 9, 'B4': 10, 'B5': 15,
+                         'C1': 27, 'C2': 28, 'C3': 33, 'C4': 38, 'C5': 39,
+                         'D1': 31, 'D2': 32, 'D3': 37, 'D4':42, 'D5': 43}
         sonar_coords = {label: black_squares[ss]
                         for label, ss in sonar_targets.items()}
 
@@ -531,7 +531,6 @@ class SensorWindow(QtWidgets.QMainWindow):
                 # image_coord, _  = cv2.projectPoints(object_points, rvec, tvec,
                 #                                    camera_matrix, self.camera_info.D)
                 # xx, yy = image_coord[0][0]
-
                 # Option 2: use rvec tvec to transform points into camera frame,
                 # project only corrects for distortion
                 world_coord = tvec + rot @ target_point
@@ -1062,14 +1061,14 @@ class SensorWindow(QtWidgets.QMainWindow):
         init_rvec = (1.2092, 1.2092, 1.2092)
         init_tvec = (0, 0, 0)
         init_tvec = (0, -0.06, 0.095)
-        cs_err, cs_tvec = isc.estimateTargetTranslation(
+        cs_err, cs_tvec = isc.estimate_target_translation(
             camera_points, sonar_points, range_resolution,
             angle_resolution, init_rvec, init_tvec)
         print("translation-only minimization: T = {}".format(cs_tvec))
 
         initial = [init_rvec[0], init_rvec[1], init_rvec[2],
                    cs_tvec[0][0], cs_tvec[1][0], cs_tvec[2][0]]
-        cs_err, cs_rvec, cs_tvec = isc.estimateTargetPose(
+        cs_err, cs_rvec, cs_tvec = isc.estimate_target_pose(
             camera_points, sonar_points, range_resolution,
             angle_resolution, initial)
         print("Full minimization: R = {}, T = {}".format(cs_rvec, cs_tvec))

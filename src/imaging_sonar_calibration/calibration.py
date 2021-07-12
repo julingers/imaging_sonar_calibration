@@ -10,7 +10,7 @@ import scipy
 import scipy.optimize
 
 def generate_sensor_pairs(bagfile, camera_info_topic, camera_image_topic,
-        sonar_image_topic):
+                          sonar_image_topic):
     """
     Yield tuples of corresponding sensor data:
     sonar image, camera info, image mono
@@ -106,8 +106,8 @@ def image_from_sonar3d(points):
     angles = np.arctan2(yy, xx)
     return np.array([angles, ranges])
 
-def estimateTargetTranslation(target_points, sonar_points, range_resolution,
-                       angle_resolution, rvec, initial_tvec):
+def estimate_target_translation(target_points, sonar_points, range_resolution,
+                                angle_resolution, rvec, initial_tvec):
     err0 = calc_projection_error(target_points, sonar_points, rvec, initial_tvec,
                                  range_resolution, angle_resolution)
     print("\nInitial error: {}".format(err0))
@@ -128,8 +128,8 @@ def estimateTargetTranslation(target_points, sonar_points, range_resolution,
 
     return res.fun, tvec
 
-def estimateTargetPose(target_points, sonar_points, range_resolution,
-                       angle_resolution, initial):
+def estimate_target_pose(target_points, sonar_points, range_resolution,
+                         angle_resolution, initial):
     # Initialize the rotation s.t. the target's frame is aligned
     # with the sonar's frame; this helps avoid falling into a local
     # minimum with the target normal pointed away from the sonar
@@ -169,7 +169,8 @@ def calc_projection_error(target_points, sonar_points, rvec, tvec,
     Calculate the sum-squared reprojection error between corresponding points in the
     target frame and in the sonar image, given the input transform.
 
-    Returns sum-squared error in pixels, using range/angle resolution to convert.
+    Returns sum-squared error in pixels, using range/angle resolution
+    to convert from the SI units reportd by the sonar to pixels.
 
     Input parameters:
     target_points -- (3,N) np.ndarray. points in the target's frame
