@@ -4,17 +4,9 @@
   <version>0.0.0</version>
   <description>The imaging_sonar_calibration package</description>
 
-  <!-- One maintainer tag required, multiple allowed, one person per tag -->
-  <!-- Example:  -->
-  <!-- <maintainer email="jane.doe@example.com">Jane Doe</maintainer> -->
-  <maintainer email="lindzey@todo.todo">lindzey</maintainer>
+  <maintainer email="lindzey@uw.edu">lindzey</maintainer>
 
-
-  <!-- One license tag required, multiple allowed, one license per tag -->
-  <!-- Commonly used license strings: -->
-  <!--   BSD, MIT, Boost Software License, GPLv2, GPLv3, LGPLv2.1, LGPLv3 -->
-  <license>TODO</license>
-
+  <license>BSD</license>
 
   <!-- Url tags are optional, but multiple are allowed, one per tag -->
   <!-- Optional attribute type can be: website, bugtracker, or repository -->
@@ -22,10 +14,7 @@
   <!-- <url type="website">http://wiki.ros.org/imaging_sonar_calibration</url> -->
 
 
-  <!-- Author tags are optional, multiple are allowed, one per tag -->
-  <!-- Authors do not have to be maintainers, but could be -->
-  <!-- Example: -->
-  <!-- <author email="jane.doe@example.com">Jane Doe</author> -->
+  <author email="lindzey@uw.edu">Laura Lindzey</author>
 
 
   <!-- The *depend tags are used to specify dependencies -->
@@ -58,6 +47,7 @@
   <exec_depend>cv_bridge</exec_depend>
   <exec_depend>rosbag</exec_depend>
   <exec_depend>rospy</exec_depend>
+  <exec_depend>charuco_stereo_calibration</exec_depend>
 
   <depend>sensor_msgs</depend>
   <exec_depend>pyqt5</exec_depend>
