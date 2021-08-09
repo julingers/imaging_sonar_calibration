@@ -204,7 +204,7 @@ def calc_projection_error(target_points, sonar_points, rvec, tvec,
                      (will usually be planar, but not required!)
     sonar_points -- (2,N) np.ndarray. Corresponding points in the sonar image.
                    1st row angles, 2nd is ranges. (in radians, meters, NOT pixels)
-    transform -- rotation and transformation from the sonar frame
+    rvec, tvec -- rotation and transformation from the sonar frame
                  (x fwd, y right, z down) to the target frame
     range_resolution -- (in meters)
     angle_resolution -- (in radians)

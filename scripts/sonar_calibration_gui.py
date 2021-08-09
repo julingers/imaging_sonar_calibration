@@ -236,7 +236,10 @@ class SensorWindow(QtWidgets.QMainWindow):
                              "The instrument's reported FOV is the angle at "
                              "which the beam pattern drops by N dB. \n"
                              "So, it is possible to see bright targets even "
-                             "if they are outside the nominal FOV.")
+                             "if they are outside the nominal FOV.\n\n"
+                             "NB: The displayed image is NOT undistorted, "
+                             "but the sonar points have been projected onto "
+                             "the image using the CameraInfo.")
         camera_sonar_widget = AnnotatedCanvas("Sonar-derived locations",
                                               camera_sonar_help,
                                               self.camera_annotated_sonar_canvas)
@@ -354,12 +357,23 @@ class SensorWindow(QtWidgets.QMainWindow):
         ## Create the central column used for labeling the sonar targets.
         # Nothing within this layout needs resizing, so just use a layout
         # and wrap it in a widget to add to the main splitter.
+        raw_sonar_help_button = QtWidgets.QPushButton("?")
+        raw_sonar_help_button.setDisabled(True)
+        help_text = ("Main display for labeling targets in sonar data.\n\n"
+                     "* Left-click to select a pixel, and enter corresponding "
+                     "label from the Target image. (e.g. A1)\n"
+                     "* Use Next/Prev buttons to step through the bagfile (10 will skip ahead by 10 images) \n"
+                     "* Click Skip to indicate that this image should never be shown again\n"
+                     "* Click Remove Label and then enter the ID (e.g. D5) to remove an annotation")
+        raw_sonar_help_button.setToolTip(help_text)
+
         raw_sonar_col = QtWidgets.QVBoxLayout()
         raw_sonar_col_header = QtWidgets.QHBoxLayout()
         raw_sonar_col_label = QtWidgets.QLabel("Raw Sonar Image")
         self.raw_sonar_col_toolbar = NavigationToolbar(self.sonar_image_canvas, self)
         raw_sonar_col_header.addWidget(raw_sonar_col_label)
         raw_sonar_col_header.addWidget(self.raw_sonar_col_toolbar)
+        raw_sonar_col_header.addWidget(raw_sonar_help_button)
         raw_sonar_col.addLayout(raw_sonar_col_header, stretch=0)
         raw_sonar_col.addWidget(self.sonar_image_canvas, stretch=1)
         raw_sonar_col.addLayout(self.button_row)
@@ -927,7 +941,10 @@ class SensorWindow(QtWidgets.QMainWindow):
         self.click_event = event
 
     def handle_sonar_release(self, event):
-        #
+        """
+        If this mouse release did not correspond to a drag, it's probably meant
+        to label the image (rather than resize), so pop up dialog input a label.
+        """
         if abs(self.click_event.x - event.x) > 2 or abs(self.click_event.y - event.y) > 2:
             return
         dialog = EnterPointDialog(lambda x, event=event: self.add_point(event, x))
@@ -974,7 +991,7 @@ class SensorWindow(QtWidgets.QMainWindow):
         sonar_matrix = np.reshape(sonar_matrix, (n_ranges, n_angles))
 
         # Annoyingly, polar plots in matplotlib live in degrees,
-        # So before plotting, I'm converting everythign to degrees.
+        # So before plotting, I'm converting everything to degrees.
         # This includes the labeled points...
         extent_degrees = [np.degrees(self.sonar_image.azimuth_angles[0]),
                           np.degrees(self.sonar_image.azimuth_angles[-1]),
@@ -1044,9 +1061,11 @@ class SensorWindow(QtWidgets.QMainWindow):
         # frame with the camera, since we are solving for the transform
         # for X_camera = tvec + rot @ X_sonar
         # magnitude = 2*pi/3 about the [1,1,1] vector.
+
+        # TODO: These initial vectors should become input params!
         init_rvec = (1.2092, 1.2092, 1.2092)
         init_tvec = (0, 0, 0)
-        init_tvec = (0, -0.06, 0.095)
+        init_tvec = (0, -0.06, 0.095)  # I think this is from the CAD drawing
         cs_err, cs_tvec = isc.estimate_target_translation(
             camera_points, sonar_points, range_resolution,
             angle_resolution, init_rvec, init_tvec)
@@ -1113,10 +1132,11 @@ class SensorWindow(QtWidgets.QMainWindow):
         ######################
         # Update the figures
 
-        self.plot_raw_camera_data()
-        self.plot_charuco_detections(aruco_corners, aruco_ids,
+        self.plot_raw_camera_data(self.camera_data)
+        self.plot_charuco_detections(self.camera_data, aruco_corners, aruco_ids,
                                      charuco_corners, charuco_ids)
-        self.plot_camera_targets_from_camera(camera_rvec, camera_tvec)
+        self.plot_camera_targets_from_camera(self.camera_data, self.camera_info,
+                                             camera_rvec, camera_tvec)
 
         sonar_matrix, extent_degrees = self.get_plottable_sonar()
 
