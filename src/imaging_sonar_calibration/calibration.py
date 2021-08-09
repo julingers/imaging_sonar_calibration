@@ -9,6 +9,9 @@ import numpy as np
 import scipy
 import scipy.optimize
 
+import charuco_utils
+import charuco_utils.charuco_utils as charuco
+
 def generate_sensor_pairs(bagfile, camera_info_topic, camera_image_topic,
                           sonar_image_topic):
     """
@@ -85,6 +88,30 @@ def get_black_squares(board):
             ii += 1
 
     return centers
+
+# TODO: If we ever use the non-default board, need to add board as parameter
+def init_charuco_sonar():
+    aruco_dict, charuco_board = charuco.get_charuco_board("default_11x8_45mm")
+
+    # If the charuco board is of a different shape, then our assumptions about
+    # where the targets are will be wrong.
+    ncols, nrows = charuco_board.getChessboardSize()
+    assert(11 == ncols)
+    assert(8 == nrows)
+
+    # The black squares are numbered 0-N, in row-major order starting from
+    # the top left corner of the charuco board. Each sonar target is a bolt
+    # in the center of a square.
+    black_squares = get_black_squares(charuco_board)
+    sonar_targets = {'A1': 0, 'A2': 1, 'A3': 5, 'A4': 6, 'A5': 11,
+                     'B1': 3, 'B2': 4, 'B3': 9, 'B4': 10, 'B5': 15,
+                     'C1': 27, 'C2': 28, 'C3': 33, 'C4': 38, 'C5': 39,
+                     'D1': 31, 'D2': 32, 'D3': 37, 'D4':42, 'D5': 43}
+    sonar_coords = {label: black_squares[ss]
+                    for label, ss in sonar_targets.items()}
+
+    return aruco_dict, charuco_board, sonar_coords
+
 
 def image_from_sonar3d(points):
     """
@@ -199,3 +226,5 @@ def calc_projection_error(target_points, sonar_points, rvec, tvec,
     # print("Range errors: ", d_range)
     err = np.sum(np.sqrt(d_angle*d_angle + d_range*d_range))
     return err
+
+
