@@ -141,6 +141,9 @@ class SensorWindow(QtWidgets.QMainWindow):
         self.current_timestamp = None
 
         self.good_timestamps, self.skip_timestamps, self.sonar_labels = self.load_state()
+        # Dict mapping SONAR timestamp to the charuco board's location in the
+        # camera frame, where location is given as a (rvec, tvec) tuple.
+        self.camera_poses = {}
 
         # TODO: Make board properties into parameters
         self.aruco_dict, self.charuco_board, self.sonar_coords = isc.init_charuco_sonar()
@@ -1102,6 +1105,10 @@ class SensorWindow(QtWidgets.QMainWindow):
         cc = charuco.detect_charuco_board(self.aruco_dict, self.charuco_board,
                                           self.camera_data, self.camera_info)
         aruco_corners, aruco_ids, charuco_corners, charuco_ids, camera_rvec, camera_tvec = cc
+        # Save these! The current timestamp is actually the SONAR's header
+        # stamp, but that's what we're using to index into the sensor pairs.
+        if camera_rvec is not None:
+            self.camera_poses[self.current_timestamp] = (camera_rvec, camera_tvec)
 
         ######################
         # Update the figures
@@ -1166,13 +1173,23 @@ class SensorWindow(QtWidgets.QMainWindow):
 
     def save_state(self):
         """
-        Save the skipped timestamps and the generated labels.
+        Save all of the human-generated metadata.
+        For now, this is the skipped/skipped timestamps and the labeled points.
+
+        Other possibly-relevant state data:
+        * Generate index of bagfile to enable stepping through backwards
+        * Actually save the charuco board locations so the pickle files are
+          sufficient for running calibration independently.
         """
         filename = "{}/calibration_labels.pkl".format(self.outdir)
         with open(filename, "wb") as fp:
             pickle.dump({'good_timestamps': self.good_timestamps,
                          'skip_timestamps': self.skip_timestamps,
                          'sonar_labels': self.sonar_labels}, fp)
+
+        cam_filename = "{}/camera_poses.pkl".format(self.outdir)
+        with open(cam_filename, "wb") as fp:
+            pickle.dump(self.camera_poses, fp)
 
 
 if __name__ == "__main__":
