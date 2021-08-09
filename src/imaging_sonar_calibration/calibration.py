@@ -120,6 +120,7 @@ def get_sonar_target_correspondences(labeled_points):
     Inputs:
     * labeled_points: dict mapping label to (angle_deg, pt_range) tuple
 
+    # TODO: Would be good to stop passing these around as tuples/lists/etc, and actually have a class.
     Returns:
     * sonar_points: locations of labeled points in the sonar frame
     * target_points: locations of labeled points in the target's frame.
@@ -163,10 +164,11 @@ def image_from_sonar3d(points):
     return np.array([angles, ranges])
 
 def estimate_target_translation(target_points, sonar_points, range_resolution,
-                                angle_resolution, rvec, initial_tvec):
+                                angle_resolution, rvec, initial_tvec, verbose=True):
     err0 = calc_projection_error(target_points, sonar_points, rvec, initial_tvec,
                                  range_resolution, angle_resolution)
-    print("\nInitial error: {}".format(err0))
+    if verbose:
+        print("Initial error: {}".format(err0))
 
     fn = lambda x: calc_projection_error(target_points, sonar_points,
                                          rvec, x,
@@ -180,12 +182,13 @@ def estimate_target_translation(target_points, sonar_points, range_resolution,
     tvec = np.reshape(res.x, (3,1))
     errN = calc_projection_error(target_points, sonar_points, rvec, tvec,
                                  range_resolution, angle_resolution)
-    print("Final error: {}".format(errN))
+    if verbose:
+        print("Final error: {}".format(errN))
 
     return res.fun, tvec
 
 def estimate_target_pose(target_points, sonar_points, range_resolution,
-                         angle_resolution, initial):
+                         angle_resolution, initial, verbose=True):
     # Initialize the rotation s.t. the target's frame is aligned
     # with the sonar's frame; this helps avoid falling into a local
     # minimum with the target normal pointed away from the sonar
@@ -199,8 +202,9 @@ def estimate_target_pose(target_points, sonar_points, range_resolution,
     tvec = initial[3:6]
     err0 = calc_projection_error(target_points, sonar_points, rvec, tvec,
                                  range_resolution, angle_resolution)
-    print("\nInitial error: {}".format(err0))
-    print("(Using rvec = {}, tvec = {}".format(rvec, tvec))
+    if verbose:
+        print("Initial error: {}".format(err0))
+        #print("(Using rvec = {}, tvec = {}".format(rvec, tvec))
 
     fn = lambda x: calc_projection_error(target_points, sonar_points, x[0:3], x[3:6],
                                          range_resolution, angle_resolution)
@@ -214,7 +218,8 @@ def estimate_target_pose(target_points, sonar_points, range_resolution,
     tvec = np.reshape(res.x[3:6], (3,1))
     errN = calc_projection_error(target_points, sonar_points, rvec, tvec,
                                  range_resolution, angle_resolution)
-    print("Final error: {}".format(errN))
+    if verbose:
+        print("Final error: {}".format(errN))
 
     return res.fun, rvec, tvec
 
@@ -274,10 +279,41 @@ def get_sonar_resolution(sonar_image):
     range_resolution = np.mean(dr)
     angle_resolution = np.mean(da)
 
-    print("Sonar image has {} ranges, and {} angles"
-          .format(len(sonar_image.ranges),
-                  len(sonar_image.azimuth_angles)))
     return range_resolution, angle_resolution
 
+def calibrate_sonar(sonar_points, camera_points,
+                    range_resolution, angle_resolution,
+                    init_rvec=None, init_tvec=None, verbose=True):
 
+    # Initialize the sonar to be aligned with camera axis.
+    # There's a rotation here because the camera has
+    # X-right, but sonar is X-fwd. rvec is the Rodrigues representation
+    # of the rotation required to rotate the sonar
+    # frame with the camera, since we are solving for the transform
+    # for X_camera = tvec + rot @ X_sonar
+    # magnitude = 2*pi/3 about the [1,1,1] vector.
+    if init_rvec is None:
+        init_rvec = (1.2092, 1.2092, 1.2092)
+    if init_tvec is None:
+        init_tvec = (0, 0, 0)
+    init_rvec = np.reshape(init_rvec, (3,1))
+    init_tvec = np.reshape(init_tvec, (3,1))
+
+    if verbose:
+        print("Translation minimization:")
+    cs_err, cs_tvec = estimate_target_translation(camera_points, sonar_points,
+                                                  range_resolution, angle_resolution,
+                                                  init_rvec, init_tvec, verbose)
+    #print("translation-only minimization: T = {}".format(cs_tvec))
+
+    initial = [init_rvec[0], init_rvec[1], init_rvec[2],
+               cs_tvec[0][0], cs_tvec[1][0], cs_tvec[2][0]]
+
+    if verbose:
+        print("Full minimization:")
+    cs_err, cs_rvec, cs_tvec = estimate_target_pose(camera_points, sonar_points,
+                                                    range_resolution, angle_resolution,
+                                                    initial, verbose)
+    #print("Full minimization: R = {}, T = {}".format(cs_rvec, cs_tvec))
+    return cs_err, cs_rvec, cs_tvec
 

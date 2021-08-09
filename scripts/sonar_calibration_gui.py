@@ -1026,41 +1026,24 @@ class SensorWindow(QtWidgets.QMainWindow):
         if not have_labels or not have_camera:
             return None, None, None, None, None, None
 
-        # the locations of the target points in the sonar_, camera_ and target_ frames.
-        camera_rot, _ = cv2.Rodrigues(camera_rvec)
-
         labeled_points = self.sonar_labels[self.current_timestamp]
         sonar_points, target_points = isc.get_sonar_target_correspondences(labeled_points)
+
         # Transform from target's coordinate frame to camera coordinate frame
+        camera_rot, _ = cv2.Rodrigues(camera_rvec)
         camera_points = camera_tvec + camera_rot @ target_points
 
         range_resolution, angle_resolution = isc.get_sonar_resolution(self.sonar_image)
 
-        # Initialize the sonar to be aligned with camera axis.
-        # There's a rotation here because the camera has
-        # X-right, but sonar is X-fwd. rvec is the Rodrigues representation
-        # of the rotation required to rotate the sonar
-        # frame with the camera, since we are solving for the transform
-        # for X_camera = tvec + rot @ X_sonar
-        # magnitude = 2*pi/3 about the [1,1,1] vector.
-
         # TODO: These initial vectors should become input params!
         init_rvec = (1.2092, 1.2092, 1.2092)
-        init_tvec = (0, 0, 0)
         init_tvec = (0, -0.06, 0.095)  # I think this is from the CAD drawing
-        cs_err, cs_tvec = isc.estimate_target_translation(
-            camera_points, sonar_points, range_resolution,
-            angle_resolution, init_rvec, init_tvec)
-        print("translation-only minimization: T = {}".format(cs_tvec))
 
-        initial = [init_rvec[0], init_rvec[1], init_rvec[2],
-                   cs_tvec[0][0], cs_tvec[1][0], cs_tvec[2][0]]
-        cs_err, cs_rvec, cs_tvec = isc.estimate_target_pose(
-            camera_points, sonar_points, range_resolution,
-            angle_resolution, initial)
-        print("Full minimization: R = {}, T = {}".format(cs_rvec, cs_tvec))
-        cs_rot,_ = cv2.Rodrigues(cs_rvec)
+        cs_err, cs_rvec, cs_tvec = isc.calibrate_sonar(sonar_points, camera_points,
+                                                       range_resolution, angle_resolution,
+                                                       init_rvec, init_tvec)
 
+        cs_rot, _ = cv2.Rodrigues(cs_rvec)
         yaw, pitch, roll = tf.transformations.euler_from_matrix(np.transpose(cs_rot))
         dx, dy, dz = cs_tvec[0][0], cs_tvec[1][0], cs_tvec[2][0]
         print("Final ROS XYZ: {:03f} {:03f} {:03f}".format(dx, dy, dz))
@@ -1068,6 +1051,7 @@ class SensorWindow(QtWidgets.QMainWindow):
         print()
 
         # TODO: Calculate sonar-> target from camera->sonar and camera->target
+        camera_rot, _ = cv2.Rodrigues(camera_rvec)
         sonar_tvec = cs_tvec + cs_rot @ camera_tvec
         sonar_rot = cs_rot @ camera_rot
         sonar_rvec, _ = cv2.Rodrigues(sonar_rot)
