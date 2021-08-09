@@ -1000,27 +1000,7 @@ class SensorWindow(QtWidgets.QMainWindow):
 
         return sonar_matrix, extent_degrees
 
-
-    def get_sonar_resolution(self):
-        """
-        The sonar has constant range resolution, but angle-dependent
-        azimuth resolution. For now, just take average.
-
-        * range_resolution
-        * angle_resolution: in radians
-        """
-        rr = np.array(self.sonar_image.ranges)
-        dr = rr[1:] - rr[0:-1]
-        aa = np.array(self.sonar_image.azimuth_angles)
-        da = aa[1:] - aa[0:-1]
-        range_resolution = np.mean(dr)
-        angle_resolution = np.mean(da)
-
-        print("Sonar image has {} ranges, and {} angles"
-              .format(len(self.sonar_image.ranges),
-                      len(self.sonar_image.azimuth_angles)))
-        return range_resolution, angle_resolution
-
+    # TODO: Finish pulling utility functions out. Above this line is clean...
 
     # There are several different ways of doing the minimization, so pull them
     # out into their own functions.
@@ -1048,11 +1028,13 @@ class SensorWindow(QtWidgets.QMainWindow):
 
         # the locations of the target points in the sonar_, camera_ and target_ frames.
         camera_rot, _ = cv2.Rodrigues(camera_rvec)
-        sonar_points, target_points = self.get_sonar_target_correspondences()
+
+        labeled_points = self.sonar_labels[self.current_timestamp]
+        sonar_points, target_points = isc.get_sonar_target_correspondences(labeled_points)
+        # Transform from target's coordinate frame to camera coordinate frame
         camera_points = camera_tvec + camera_rot @ target_points
 
-        range_resolution, angle_resolution = self.get_sonar_resolution()
-
+        range_resolution, angle_resolution = isc.get_sonar_resolution(self.sonar_image)
 
         # Initialize the sonar to be aligned with camera axis.
         # There's a rotation here because the camera has
@@ -1092,28 +1074,6 @@ class SensorWindow(QtWidgets.QMainWindow):
 
         return sonar_points, target_points, cs_rvec, cs_tvec, sonar_rvec, sonar_tvec
 
-
-
-    def get_sonar_target_correspondences(self):
-        # Find corresponding points in sonar and target frames
-        # I'm sure there's a better way to do this, but I'm blanking on it
-        points = self.sonar_labels[self.current_timestamp]
-        angles = []
-        ranges = []
-        target_points = []
-        for label, (angle_deg, pt_range) in points.items():
-            angles.append(np.radians(angle_deg))
-            ranges.append(pt_range)
-            coord = self.sonar_coords[label]
-            target_points.append([coord[0], coord[1], 0])
-
-        # angles = np.array([np.radians(nn) for nn, _ in points.values()])
-        # ranges = np.array([nn for _, nn in points.values()])
-        sonar_points = np.array([angles, ranges])
-        target_points = np.transpose(np.array(target_points))
-        return sonar_points, target_points
-
-
     def update_plots(self, keep_limits=True):
         print("Showing sonar data at timestamp: {}".format(self.current_timestamp))
         self.timestamp_label.setText("Sonar timestamp: {:02f}"
@@ -1147,7 +1107,7 @@ class SensorWindow(QtWidgets.QMainWindow):
                               keep_limits=keep_limits)
         self.plot_polar_sonar_image(sonar_matrix)
         if sonar_rvec is not None:
-            rres, ares = self.get_sonar_resolution()
+            rres, ares = isc.get_sonar_resolution(self.sonar_image)
             sonar_err = isc.calc_projection_error(target_points, sonar_points,
                                                   sonar_rvec, sonar_tvec,
                                                   rres, ares)

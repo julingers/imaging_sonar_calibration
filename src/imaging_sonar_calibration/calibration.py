@@ -112,6 +112,35 @@ def init_charuco_sonar():
 
     return aruco_dict, charuco_board, sonar_coords
 
+def get_sonar_target_correspondences(labeled_points):
+    """
+    Find corresponding points in sonar and target frames, using the
+    label to look up target coords.
+
+    Inputs:
+    * labeled_points: dict mapping label to (angle_deg, pt_range) tuple
+
+    Returns:
+    * sonar_points: locations of labeled points in the sonar frame
+    * target_points: locations of labeled points in the target's frame.
+    """
+    _, _, sonar_coords = init_charuco_sonar()
+
+    # I'm sure there's a better way to do this, but I'm blanking on it
+    angles = []
+    ranges = []
+    target_points = []
+    for label, (angle_deg, pt_range) in labeled_points.items():
+        angles.append(np.radians(angle_deg))
+        ranges.append(pt_range)
+        coord = sonar_coords[label]
+        target_points.append([coord[0], coord[1], 0])
+
+    # angles = np.array([np.radians(nn) for nn, _ in points.values()])
+    # ranges = np.array([nn for _, nn in points.values()])
+    sonar_points = np.array([angles, ranges])
+    target_points = np.transpose(np.array(target_points))
+    return sonar_points, target_points
 
 def image_from_sonar3d(points):
     """
@@ -226,5 +255,29 @@ def calc_projection_error(target_points, sonar_points, rvec, tvec,
     # print("Range errors: ", d_range)
     err = np.sum(np.sqrt(d_angle*d_angle + d_range*d_range))
     return err
+
+def get_sonar_resolution(sonar_image):
+    # type: acoustic_msgs.SonarImage -> (Float, Float)
+    """
+    ONLY USED for converting angle errors into pixels.
+
+    The sonar has constant range resolution, but angle-dependent
+    azimuth resolution. For now, just take average.
+
+    * range_resolution
+    * angle_resolution: in radians
+    """
+    rr = np.array(sonar_image.ranges)
+    dr = rr[1:] - rr[0:-1]
+    aa = np.array(sonar_image.azimuth_angles)
+    da = aa[1:] - aa[0:-1]
+    range_resolution = np.mean(dr)
+    angle_resolution = np.mean(da)
+
+    print("Sonar image has {} ranges, and {} angles"
+          .format(len(sonar_image.ranges),
+                  len(sonar_image.azimuth_angles)))
+    return range_resolution, angle_resolution
+
 
 
