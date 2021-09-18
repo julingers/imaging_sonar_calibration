@@ -1,5 +1,35 @@
 #! /usr/bin/env python3
 
+# Author: Laura Lindzey
+# Copyright 2020-2021 University of Washington Applied Physics Laboratory
+#
+# Redistribution and use in source and binary forms, with or without
+# modification, are permitted provided that the following conditions are met:
+#
+# 1. Redistributions of source code must retain the above copyright notice,
+#    this list of conditions and the following disclaimer.
+#
+# 2. Redistributions in binary form must reproduce the above copyright notice,
+#    this list of conditions and the following disclaimer in the documentation
+#    and/or other materials provided with the distribution.
+#
+# 3. Neither the name of the copyright holder nor the names of its
+#    contributors may be used to endorse or promote products derived from
+#    this software without specific prior written permission.
+#
+# THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+# AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+# IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+# ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+# LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+# CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+# SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+# INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+# CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+# ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
+# THE POSSIBILITY OF SUCH DAMAGE.
+
+
 import argparse
 import cycler
 import numpy as np
@@ -27,10 +57,9 @@ from matplotlib.backends.backend_qt5agg import NavigationToolbar2QT
 import imaging_sonar_calibration
 import imaging_sonar_calibration.calibration as isc
 
-import imaging_sonar_msgs.msg
+import acoustic_msgs.msg
 
 import charuco_utils
-import charuco_utils.charuco_utils as charuco
 
 
 class NavigationToolbar(NavigationToolbar2QT):
@@ -810,11 +839,7 @@ class SensorWindow(QtWidgets.QMainWindow):
                 #     file from the same process, but attempts to load it from a
                 #     different one will always fail with an error like:
                 #     > ModuleNotFoundError: No module named 'tmpwujkj9ik'
-                #     If you run `type(self.sonar_image)`:
-                #     > tmpq37rwina._imaging_sonar_msgs__SonarImage
-                # pickle.dump(self.sonar_image, fp)
-                # So, we'll use rosmsg's serialization/deserialization
-                # (which is what I should have started with.)
+                # So, use rosmsg's serialization/deserialization to save images
                 self.sonar_image.serialize(fp)
 
         self.save_state()
@@ -838,7 +863,7 @@ class SensorWindow(QtWidgets.QMainWindow):
 
         try:
             with open(sonar_filename, 'rb', buffering=0) as fp:
-                sonar_image = imaging_sonar_msgs.msg.SonarImage()
+                sonar_image = acoustic_msgs.msg.SonarImage()
                 data = fp.readall()
                 sonar_image.deserialize(data)
         except Exception as ex:
@@ -1065,8 +1090,10 @@ class SensorWindow(QtWidgets.QMainWindow):
 
         self.update_good_label()
 
-        cc = charuco.detect_charuco_board(self.aruco_dict, self.charuco_board,
-                                          self.camera_data, self.camera_info)
+        cc = charuco_utils.detect_charuco_board(self.aruco_dict,
+                                                self.charuco_board,
+                                                self.camera_data,
+                                                self.camera_info)
         aruco_corners, aruco_ids, charuco_corners, charuco_ids, camera_rvec, camera_tvec = cc
         # Save these! The current timestamp is actually the SONAR's header
         # stamp, but that's what we're using to index into the sensor pairs.
@@ -1177,9 +1204,12 @@ if __name__ == "__main__":
     import signal
     signal.signal(signal.SIGINT, signal.SIG_DFL)
 
-    camera_info_topic = "/raven/stereo/left/camera_info"  # sensor_msgs/CameraInfo
-    camera_image_topic = "/raven/stereo/left/image_raw"  # sensor_msgs/Image
-    sonar_image_topic = "/raven/oculus/sonar_image"  # imaging_sonar_msgs/SonarImage
+    # sensor_msgs/CameraInfo
+    camera_info_topic = "/raven/stereo/left/camera_info"
+    # sensor_msgs/Image
+    camera_image_topic = "/raven/stereo/left/image_raw"
+    # acoustic_msgs/SonarImage
+    sonar_image_topic = "/raven/oculus/sonar_image"
 
     app = QtWidgets.QApplication(sys.argv)
     window = SensorWindow(args.outdir, args.bagfile, camera_info_topic,
