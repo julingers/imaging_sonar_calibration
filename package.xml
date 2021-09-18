@@ -4,7 +4,7 @@
   <version>0.0.0</version>
   <description>The imaging_sonar_calibration package</description>
 
-  <maintainer email="lindzey@uw.edu">lindzey</maintainer>
+  <maintainer email="lindzey@uw.edu">Laura Lindzey</maintainer>
 
   <license>BSD</license>
 
@@ -20,10 +20,16 @@
   <exec_depend>cv_bridge</exec_depend>
   <exec_depend>rosbag</exec_depend>
   <exec_depend>rospy</exec_depend>
-  <exec_depend>charuco_utils</exec_depend>
 
   <depend>acoustic_msgs</depend>
+  <depend>charuco_utils</depend>
   <depend>sensor_msgs</depend>
-  <exec_depend>pyqt5</exec_depend>
+  <depend>tf</depend>
+
+  <exec_depend>python3-matplotlib</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>python3-opencv</exec_depend>
+  <exec_depend>python3-qt5-bindings</exec_depend>
+  <exec_depend>python3-scipy</exec_depend>
 
 </package>

@@ -8,6 +8,7 @@ find_package(catkin REQUIRED COMPONENTS
   rosbag
   rospy
   sensor_msgs
+  tf
 )
 
 catkin_python_setup()
