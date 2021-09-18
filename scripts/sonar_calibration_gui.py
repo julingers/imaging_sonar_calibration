@@ -54,8 +54,7 @@ import matplotlib.figure
 from matplotlib.backends.backend_qt5agg import FigureCanvas
 from matplotlib.backends.backend_qt5agg import NavigationToolbar2QT
 
-import imaging_sonar_calibration
-import imaging_sonar_calibration.calibration as isc
+import imaging_sonar_calibration as isc
 
 import acoustic_msgs.msg
 
