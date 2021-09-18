@@ -442,7 +442,7 @@ class SensorWindow(QtWidgets.QMainWindow):
             # coordinate system conversion: board's origin is lower-left,
             # but image's is upper-left.
             y = ypixels - yy * scale
-            self.target_ax.text(x, y, label, color='red', fontsize=16,
+            self.target_ax.text(x, y, label, color='white', fontsize=14,
                 horizontalalignment='center', verticalalignment='center')
 
     def plot_raw_camera_data(self, camera_data):
