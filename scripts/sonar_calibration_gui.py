@@ -1,7 +1,7 @@
 #! /usr/bin/env python3
 
 # Author: Laura Lindzey
-# Copyright 2020-2021 University of Washington Applied Physics Laboratory
+# Copyright 2020-2022 University of Washington Applied Physics Laboratory
 #
 # Redistribution and use in source and binary forms, with or without
 # modification, are permitted provided that the following conditions are met:
