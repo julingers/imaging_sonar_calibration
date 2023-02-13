@@ -40,13 +40,10 @@ import sys
 import cv2
 import cv2.aruco
 
-import rosbag
 import rospy
-from sensor_msgs.msg import Image
 import tf
 import cv_bridge
 
-import PyQt5
 from PyQt5 import QtGui, QtWidgets, QtCore
 
 import matplotlib
@@ -67,8 +64,13 @@ class NavigationToolbar(NavigationToolbar2QT):
     Solution copied from:
     https://stackoverflow.com/questions/12695678/how-to-modify-the-navigation-toolbar-easily-in-a-matplotlib-figure-window
     """
-    toolitems = [t for t in NavigationToolbar2QT.toolitems if
-                 t[0] in ('Home', 'Pan', 'Zoom', 'Save')]
+
+    toolitems = [
+        t
+        for t in NavigationToolbar2QT.toolitems
+        if t[0] in ("Home", "Pan", "Zoom", "Save")
+    ]
+
 
 class EnterPointDialog(QtWidgets.QDialog):
     def __init__(self, point_cb):
@@ -110,6 +112,7 @@ class EnterPointDialog(QtWidgets.QDialog):
 
 class AnnotatedCanvas(QtWidgets.QWidget):
     """Widget that gives canvas a title and a `?` with mouseover help"""
+
     def __init__(self, title_text, help_text, canvas):
         super(AnnotatedCanvas, self).__init__()
 
@@ -136,8 +139,9 @@ class AnnotatedCanvas(QtWidgets.QWidget):
 
 
 class SensorWindow(QtWidgets.QMainWindow):
-    def __init__(self, outdir, bagfile, camera_info_topic, camera_image_topic,
-                 sonar_image_topic):
+    def __init__(
+        self, outdir, bagfile, camera_info_topic, camera_image_topic, sonar_image_topic
+    ):
         super(SensorWindow, self).__init__()
 
         self.outdir = outdir
@@ -161,21 +165,30 @@ class SensorWindow(QtWidgets.QMainWindow):
 
     def setup_data(self, bagfile):
         rospy.logwarn("SensorWindow.setup_data")
-        self.data_gen = isc.generate_sensor_pairs(bagfile,
-                                                  self.camera_info_topic,
-                                                  self.camera_image_topic,
-                                                  self.sonar_image_topic)
+        self.data_gen = isc.generate_sensor_pairs(
+            bagfile,
+            self.camera_info_topic,
+            self.camera_image_topic,
+            self.sonar_image_topic,
+        )
         self.bridge = cv_bridge.CvBridge()
         self.current_timestamp = None
 
-        self.good_timestamps, self.skip_timestamps, self.sonar_labels = self.load_state()
+        (
+            self.good_timestamps,
+            self.skip_timestamps,
+            self.sonar_labels,
+        ) = self.load_state()
         # Dict mapping SONAR timestamp to the charuco board's location in the
         # camera frame, where location is given as a (rvec, tvec) tuple.
         self.camera_poses = {}
 
         # TODO: Make board properties into parameters
-        self.aruco_dict, self.charuco_board, self.sonar_coords = isc.init_charuco_sonar()
-
+        (
+            self.aruco_dict,
+            self.charuco_board,
+            self.sonar_coords,
+        ) = isc.init_charuco_sonar()
 
     def setup_layout(self):
         rospy.logwarn("SensorWindow.setup_layout")
@@ -187,7 +200,7 @@ class SensorWindow(QtWidgets.QMainWindow):
 
         self.timestamp_label = QtWidgets.QLabel("Timestamp: None")
         self.good_label = QtWidgets.QLabel("Label: unknown")
-        self.good_label.setAutoFillBackground(True);
+        self.good_label.setAutoFillBackground(True)
 
         self.header_row.addStretch(5)
         self.header_row.addWidget(self.timestamp_label)
@@ -199,105 +212,137 @@ class SensorWindow(QtWidgets.QMainWindow):
         # Matplotlib figures for displaying the Camera views
 
         # Figure showing the (idealized) charuco board + sonar targets
-        self.target_fig = matplotlib.figure.Figure(figsize=(5,3))
-        self.target_ax = self.target_fig.add_axes([0,0,1,1])
-        self.target_ax.axis('off')
+        self.target_fig = matplotlib.figure.Figure(figsize=(5, 3))
+        self.target_ax = self.target_fig.add_axes([0, 0, 1, 1])
+        self.target_ax.axis("off")
         self.target_artist = None
         self.target_canvas = FigureCanvas(self.target_fig)
 
-        target_help = ("Charuco board used for the calibration. "
-                       "Sonar targets are installed at the center of "
-                       "the labeled black squares.")
+        target_help = (
+            "Charuco board used for the calibration. "
+            "Sonar targets are installed at the center of "
+            "the labeled black squares."
+        )
         target_widget = AnnotatedCanvas("Target", target_help, self.target_canvas)
 
         # Figure showing the raw camera image
-        self.raw_camera_fig = matplotlib.figure.Figure(figsize=(5,3))
-        self.raw_camera_ax = self.raw_camera_fig.add_axes([0,0,1,1])
-        self.raw_camera_ax.axis('off')
+        self.raw_camera_fig = matplotlib.figure.Figure(figsize=(5, 3))
+        self.raw_camera_ax = self.raw_camera_fig.add_axes([0, 0, 1, 1])
+        self.raw_camera_ax.axis("off")
         self.raw_camera_artist = None
         self.raw_camera_canvas = FigureCanvas(self.raw_camera_fig)
 
-        raw_camera_help = ("Raw camera image from bagfile")
-        raw_camera_widget = AnnotatedCanvas("Raw Camera Image",
-                                            raw_camera_help,
-                                            self.raw_camera_canvas)
+        raw_camera_help = "Raw camera image from bagfile"
+        raw_camera_widget = AnnotatedCanvas(
+            "Raw Camera Image", raw_camera_help, self.raw_camera_canvas
+        )
 
         # Figure showing aruco/charuco detections on the camera image
-        self.charuco_annotated_camera_fig = matplotlib.figure.Figure(figsize=(5,3))
-        self.charuco_annotated_camera_ax = self.charuco_annotated_camera_fig.add_axes([0,0,1,1])
-        self.charuco_annotated_camera_ax.axis('off')
+        self.charuco_annotated_camera_fig = matplotlib.figure.Figure(figsize=(5, 3))
+        self.charuco_annotated_camera_ax = self.charuco_annotated_camera_fig.add_axes(
+            [0, 0, 1, 1]
+        )
+        self.charuco_annotated_camera_ax.axis("off")
         self.charuco_annotated_camera_canvas = FigureCanvas(
-            self.charuco_annotated_camera_fig)
+            self.charuco_annotated_camera_fig
+        )
 
-        charuco_annotated_help = ("Detected aruco markers (green squares) and "
-                                  "charuco corners (red dots)")
-        charuco_annotated_widget = AnnotatedCanvas("Detected aruco / charuco",
-                                                   charuco_annotated_help,
-                                                   self.charuco_annotated_camera_canvas)
+        charuco_annotated_help = (
+            "Detected aruco markers (green squares) and " "charuco corners (red dots)"
+        )
+        charuco_annotated_widget = AnnotatedCanvas(
+            "Detected aruco / charuco",
+            charuco_annotated_help,
+            self.charuco_annotated_camera_canvas,
+        )
 
         # Figure showing expected locations of the sonar targets on the
         # camera image, using the camera-derived board position
-        self.camera_annotated_camera_fig = matplotlib.figure.Figure(figsize=(5,3))
-        self.camera_annotated_camera_ax = self.camera_annotated_camera_fig.add_axes([0,0,1,1])
-        self.camera_annotated_camera_ax.axis('off')
-        self.camera_annotated_camera_canvas = FigureCanvas(self.camera_annotated_camera_fig)
+        self.camera_annotated_camera_fig = matplotlib.figure.Figure(figsize=(5, 3))
+        self.camera_annotated_camera_ax = self.camera_annotated_camera_fig.add_axes(
+            [0, 0, 1, 1]
+        )
+        self.camera_annotated_camera_ax.axis("off")
+        self.camera_annotated_camera_canvas = FigureCanvas(
+            self.camera_annotated_camera_fig
+        )
 
-        camera_camera_help = ("Red dots show the expected locations of sonar "
-                              "targets based on the detected charuco board")
-        camera_camera_widget = AnnotatedCanvas("Charuco-derived locations",
-                                               camera_camera_help,
-                                               self.camera_annotated_camera_canvas)
+        camera_camera_help = (
+            "Red dots show the expected locations of sonar "
+            "targets based on the detected charuco board"
+        )
+        camera_camera_widget = AnnotatedCanvas(
+            "Charuco-derived locations",
+            camera_camera_help,
+            self.camera_annotated_camera_canvas,
+        )
 
         # Figure showing expected locations of the sonar targets on the
         # camera image, using the sonar-derived board position
-        self.camera_annotated_sonar_fig = matplotlib.figure.Figure(figsize=(5,3))
-        self.camera_annotated_sonar_ax = self.camera_annotated_sonar_fig.add_axes([0,0,1,1])
-        self.camera_annotated_sonar_ax.axis('off')
+        self.camera_annotated_sonar_fig = matplotlib.figure.Figure(figsize=(5, 3))
+        self.camera_annotated_sonar_ax = self.camera_annotated_sonar_fig.add_axes(
+            [0, 0, 1, 1]
+        )
+        self.camera_annotated_sonar_ax.axis("off")
         self.camera_annotated_sonar_canvas = FigureCanvas(
-            self.camera_annotated_sonar_fig)
+            self.camera_annotated_sonar_fig
+        )
 
-        camera_sonar_help = ("Camera image annotated with arcs showing "
-                             "projection of labeled sonar points, \n"
-                             "using the current calibration.\n\n"
-                             "The displayed arc corresponds to a +/- 15 degree "
-                             "vertical field of view. \n"
-                             "The instrument's reported FOV is the angle at "
-                             "which the beam pattern drops by N dB. \n"
-                             "So, it is possible to see bright targets even "
-                             "if they are outside the nominal FOV.\n\n"
-                             "NB: The displayed image is NOT undistorted, "
-                             "but the sonar points have been projected onto "
-                             "the image using the CameraInfo.")
-        camera_sonar_widget = AnnotatedCanvas("Sonar-derived locations",
-                                              camera_sonar_help,
-                                              self.camera_annotated_sonar_canvas)
+        camera_sonar_help = (
+            "Camera image annotated with arcs showing "
+            "projection of labeled sonar points, \n"
+            "using the current calibration.\n\n"
+            "The displayed arc corresponds to a +/- 15 degree "
+            "vertical field of view. \n"
+            "The instrument's reported FOV is the angle at "
+            "which the beam pattern drops by N dB. \n"
+            "So, it is possible to see bright targets even "
+            "if they are outside the nominal FOV.\n\n"
+            "NB: The displayed image is NOT undistorted, "
+            "but the sonar points have been projected onto "
+            "the image using the CameraInfo."
+        )
+        camera_sonar_widget = AnnotatedCanvas(
+            "Sonar-derived locations",
+            camera_sonar_help,
+            self.camera_annotated_sonar_canvas,
+        )
 
         ###################
         # Matplotlib figures for displaying the sonar views
 
         # Polar plot of sonar data, with labels
-        self.polar_sonar_fig = matplotlib.figure.Figure(figsize=(5,3))
-        self.polar_sonar_ax = self.polar_sonar_fig.add_axes([0.05, 0.05, 0.9, 0.9], polar=True)
+        self.polar_sonar_fig = matplotlib.figure.Figure(figsize=(5, 3))
+        self.polar_sonar_ax = self.polar_sonar_fig.add_axes(
+            [0.05, 0.05, 0.9, 0.9], polar=True
+        )
         self.polar_sonar_canvas = FigureCanvas(self.polar_sonar_fig)
-        polar_sonar_help = ("Polar plot of sonar image")
-        polar_sonar_widget = AnnotatedCanvas("Polar Sonar Image",
-                                             polar_sonar_help,
-                                             self.polar_sonar_canvas)
+        polar_sonar_help = "Polar plot of sonar image"
+        polar_sonar_widget = AnnotatedCanvas(
+            "Polar Sonar Image", polar_sonar_help, self.polar_sonar_canvas
+        )
 
         # Figure showing expected locations of the sonar targets on the
         # sonar image, using the charuco-derived board position
-        self.sonar_annotated_camera_fig = matplotlib.figure.Figure(figsize=(5,3))
-        self.sonar_annotated_camera_ax = self.sonar_annotated_camera_fig.add_axes([0,0,1,1])
-        self.sonar_annotated_camera_ax.axis('off')
+        self.sonar_annotated_camera_fig = matplotlib.figure.Figure(figsize=(5, 3))
+        self.sonar_annotated_camera_ax = self.sonar_annotated_camera_fig.add_axes(
+            [0, 0, 1, 1]
+        )
+        self.sonar_annotated_camera_ax.axis("off")
         self.sonar_annotated_camera_canvas = FigureCanvas(
-            self.sonar_annotated_camera_fig)
-        sonar_camera_help = ("Expected locations of targets on sonar image, "
-                             "based on the charuco detection. \n\n"
-                             "Yellow circles use the input initial calibration. \n"
-                             "Red Xs use the currently-computed calibration.")
-        sonar_camera_widget = AnnotatedCanvas("Camera-derived locations",
-                                              sonar_camera_help,
-                                              self.sonar_annotated_camera_canvas)
+            self.sonar_annotated_camera_fig
+        )
+        sonar_camera_help = (
+            "Expected locations of targets on sonar image, "
+            "based on the charuco detection. \n\n"
+            "Yellow circles use the input initial calibration. \n"
+            "Red Xs use the currently-computed calibration."
+        )
+        sonar_camera_widget = AnnotatedCanvas(
+            "Camera-derived locations",
+            sonar_camera_help,
+            self.sonar_annotated_camera_canvas,
+        )
 
         transform_col = QtWidgets.QVBoxLayout()
         transform_col_label = QtWidgets.QLabel("COMPUTED TRANSFORMATIONS")
@@ -307,7 +352,6 @@ class SensorWindow(QtWidgets.QMainWindow):
         transform_col.addWidget(transform_col_label)
         transform_col.addWidget(self.charuco_pose_label)
         transform_col.addWidget(self.sonar_pose_label)
-
 
         ###################
         # Buttons for stepping through the data
@@ -373,26 +417,30 @@ class SensorWindow(QtWidgets.QMainWindow):
         # Matplotlib figures for displaying the sonar views
 
         # Main figure for labeling the sonar image
-        self.sonar_image_fig = matplotlib.figure.Figure(figsize=(5,3))
+        self.sonar_image_fig = matplotlib.figure.Figure(figsize=(5, 3))
         self.sonar_image_ax = self.sonar_image_fig.add_axes([0.025, 0.025, 0.95, 0.95])
         self.sonar_image_artist = None
         self.sonar_image_canvas = FigureCanvas(self.sonar_image_fig)
-        self.sonar_image_canvas.mpl_connect('button_press_event',
-                                            self.handle_sonar_click)
-        self.sonar_image_canvas.mpl_connect('button_release_event',
-                                            self.handle_sonar_release)
+        self.sonar_image_canvas.mpl_connect(
+            "button_press_event", self.handle_sonar_click
+        )
+        self.sonar_image_canvas.mpl_connect(
+            "button_release_event", self.handle_sonar_release
+        )
 
-        ## Create the central column used for labeling the sonar targets.
+        # Create the central column used for labeling the sonar targets.
         # Nothing within this layout needs resizing, so just use a layout
         # and wrap it in a widget to add to the main splitter.
         raw_sonar_help_button = QtWidgets.QPushButton("?")
         raw_sonar_help_button.setDisabled(True)
-        help_text = ("Main display for labeling targets in sonar data.\n\n"
-                     "* Left-click to select a pixel, and enter corresponding "
-                     "label from the Target image. (e.g. A1)\n"
-                     "* Use Next/Prev buttons to step through the bagfile (10 will skip ahead by 10 images) \n"
-                     "* Click Skip to indicate that this image should never be shown again\n"
-                     "* Click Remove Label and then enter the ID (e.g. D5) to remove an annotation")
+        help_text = (
+            "Main display for labeling targets in sonar data.\n\n"
+            "* Left-click to select a pixel, and enter corresponding "
+            "label from the Target image. (e.g. A1)\n"
+            "* Use Next/Prev buttons to step through the bagfile (10 will skip ahead by 10 images) \n"
+            "* Click Skip to indicate that this image should never be shown again\n"
+            "* Click Remove Label and then enter the ID (e.g. D5) to remove an annotation"
+        )
         raw_sonar_help_button.setToolTip(help_text)
 
         raw_sonar_col = QtWidgets.QVBoxLayout()
@@ -406,7 +454,7 @@ class SensorWindow(QtWidgets.QMainWindow):
         raw_sonar_col.addWidget(self.sonar_image_canvas, stretch=1)
         raw_sonar_col.addLayout(self.button_row)
 
-        ## Create the left-most column.
+        # Create the left-most column.
         # Since we want a agrid of annotated camera images, need to nest splitters
         aruco_splitter = QtWidgets.QSplitter()
         aruco_splitter.setOrientation(QtCore.Qt.Orientation.Horizontal)
@@ -417,7 +465,6 @@ class SensorWindow(QtWidgets.QMainWindow):
         reproj_camera_splitter.setOrientation(QtCore.Qt.Orientation.Horizontal)
         reproj_camera_splitter.addWidget(camera_camera_widget)
         reproj_camera_splitter.addWidget(camera_sonar_widget)
-
 
         camera_splitter = QtWidgets.QSplitter()
         camera_splitter.setOrientation(QtCore.Qt.Orientation.Vertical)
@@ -435,7 +482,7 @@ class SensorWindow(QtWidgets.QMainWindow):
         self.sonar_err_label = QtWidgets.QLabel("Reprojection Error: ")
         sonar_splitter.addWidget(self.sonar_err_label)
 
-        ## Finally, add all columns to the main window!
+        # Finally, add all columns to the main window!
         main_splitter = QtWidgets.QSplitter()
         main_splitter.setOrientation(QtCore.Qt.Orientation.Horizontal)
         main_splitter.addWidget(camera_splitter)
@@ -446,7 +493,6 @@ class SensorWindow(QtWidgets.QMainWindow):
 
         self.layout.addLayout(self.header_row)
         self.layout.addWidget(main_splitter, stretch=1)
-
 
     def plot_charuco_target(self, charuco_board, sonar_coords):
         """
@@ -460,8 +506,9 @@ class SensorWindow(QtWidgets.QMainWindow):
         xpixels = ncols * square_pixels
         ypixels = nrows * square_pixels
         board_img = charuco_board.draw((xpixels, ypixels))
-        self.target_ax.imshow(board_img, cmap='gray', aspect='equal',
-                              interpolation='none')
+        self.target_ax.imshow(
+            board_img, cmap="gray", aspect="equal", interpolation="none"
+        )
 
         scale = square_pixels / charuco_board.getSquareLength()
         for label, coord in sonar_coords.items():
@@ -470,8 +517,15 @@ class SensorWindow(QtWidgets.QMainWindow):
             # coordinate system conversion: board's origin is lower-left,
             # but image's is upper-left.
             y = ypixels - yy * scale
-            self.target_ax.text(x, y, label, color='white', fontsize=14,
-                horizontalalignment='center', verticalalignment='center')
+            self.target_ax.text(
+                x,
+                y,
+                label,
+                color="white",
+                fontsize=14,
+                horizontalalignment="center",
+                verticalalignment="center",
+            )
 
     def plot_raw_camera_data(self, camera_data):
         """
@@ -481,13 +535,14 @@ class SensorWindow(QtWidgets.QMainWindow):
         updates faster.
         """
         if self.raw_camera_artist is None:
-            self.raw_camera_artist = self.raw_camera_ax.imshow(camera_data,
-                                                               cmap="gray")
+            self.raw_camera_artist = self.raw_camera_ax.imshow(camera_data, cmap="gray")
         else:
             self.raw_camera_artist.set_data(camera_data)
         self.raw_camera_canvas.draw()
 
-    def plot_charuco_detections(self, camera_data, aruco_corners, aruco_ids, charuco_corners, charuco_ids):
+    def plot_charuco_detections(
+        self, camera_data, aruco_corners, aruco_ids, charuco_corners, charuco_ids
+    ):
         """
         Update the figure that shows detected aruco markers and charuco
         corners on top of the camera data.
@@ -500,29 +555,31 @@ class SensorWindow(QtWidgets.QMainWindow):
             detectMarkers vs. interpolateCornersCharuco
         """
         self.charuco_annotated_camera_ax.cla()
-        self.charuco_annotated_camera_ax.axis('off')
+        self.charuco_annotated_camera_ax.axis("off")
         self.charuco_annotated_camera_ax.imshow(camera_data, cmap="gray")
 
         if len(aruco_corners) > 0:
-            for corner, corner_id in zip(aruco_corners, aruco_ids):
+            for corner, _corner_id in zip(aruco_corners, aruco_ids):
                 pt1, pt2, pt3, pt4 = corner[0]
                 xx, yy = zip(pt1, pt2, pt3, pt4, pt1)
-                self.charuco_annotated_camera_ax.plot(xx, yy, 'c')
-                ## Removed because too noisy in GUI -- only useful on saved images.
+                self.charuco_annotated_camera_ax.plot(xx, yy, "c")
+                # Removed because too noisy in GUI -- only useful on saved images.
                 # self.charuco_annotated_camera_ax.text(np.mean(xx), np.mean(yy),
                 #                                      "{}".format(corner_id[0]), color='c')
         if charuco_corners is not None:
-            for corner, corner_id in zip(charuco_corners, charuco_ids):
+            for corner, _corner_id in zip(charuco_corners, charuco_ids):
                 xx, yy = corner[0]
-                circle = matplotlib.patches.Circle((xx, yy), 5, color='r')
+                circle = matplotlib.patches.Circle((xx, yy), 5, color="r")
                 self.charuco_annotated_camera_ax.add_artist(circle)
-                ## Removed because too noisy in GUI -- only useful on saved images.
+                # Removed because too noisy in GUI -- only useful on saved images.
                 # self.charuco_annotated_camera_ax.text(
                 #         xx+10, yy+10, "{}".format(corner_id[0]), color='r')
 
         self.charuco_annotated_camera_canvas.draw()
 
-    def plot_camera_targets_from_sonar(self, camera_data, camera_info, cs_rot, cs_trans):
+    def plot_camera_targets_from_sonar(
+        self, camera_data, camera_info, cs_rot, cs_trans
+    ):
         """
         Update the figure that shows the position of the labeled sonar
         targets superimposed on the camera data, using the calculated
@@ -532,11 +589,11 @@ class SensorWindow(QtWidgets.QMainWindow):
         * cs_trans -- translation vector from sonar to camera frames
         """
         self.camera_annotated_sonar_ax.cla()
-        self.camera_annotated_sonar_ax.axis('off')
+        self.camera_annotated_sonar_ax.axis("off")
         self.camera_annotated_sonar_ax.imshow(camera_data, cmap="gray")
 
-        #color_cycler = cycler.cycler(color=matplotlib.cm.inferno(np.linspace(0,1,10)))
-        color_cycler = cycler.cycler(color=matplotlib.cm.viridis(np.linspace(0,1,10)))
+        # color_cycler = cycler.cycler(color=matplotlib.cm.inferno(np.linspace(0,1,10)))
+        color_cycler = cycler.cycler(color=matplotlib.cm.viridis(np.linspace(0, 1, 10)))
         my_cycler = color_cycler()
 
         if self.current_timestamp in self.sonar_labels:
@@ -544,29 +601,35 @@ class SensorWindow(QtWidgets.QMainWindow):
             for label, coord in points.items():
                 azi_deg, rr = coord
                 azi_rad = np.radians(azi_deg)
-                elev_rads = np.arange(np.radians(-15.0), np.radians(15.0),
-                                      np.radians(0.25))
-                label_color = next(my_cycler)['color']
+                elev_rads = np.arange(
+                    np.radians(-15.0), np.radians(15.0), np.radians(0.25)
+                )
+                label_color = next(my_cycler)["color"]
                 for elev_rad in elev_rads:
-
                     # X is forward
                     zz = rr * np.sin(elev_rad)
                     xx = rr * np.cos(elev_rad) * np.cos(azi_rad)
                     yy = rr * np.cos(elev_rad) * np.sin(azi_rad)
-                    sonar_point = np.reshape([xx, yy, zz], (3,1))
+                    sonar_point = np.reshape([xx, yy, zz], (3, 1))
                     # cs_{trans, rot} give transformation from camera to sonar frame
                     # We need the opposite here ...
                     camera_coord = np.transpose(cs_rot) @ (sonar_point - cs_trans)
 
-                    camera_matrix = np.reshape(camera_info.K, (3,3))
-                    image_coord, _ = cv2.projectPoints(camera_coord, 0*cs_trans, 0*cs_trans,
-                                                       camera_matrix, camera_info.D)
+                    camera_matrix = np.reshape(camera_info.K, (3, 3))
+                    image_coord, _ = cv2.projectPoints(
+                        camera_coord,
+                        0 * cs_trans,
+                        0 * cs_trans,
+                        camera_matrix,
+                        camera_info.D,
+                    )
                     ix, iy = image_coord[0][0]
                     # don't plot points outside the FOV
                     nrows, ncols = camera_data.shape
                     if ix >= 0 and ix < ncols and iy >= 0 and iy < nrows:
-                        self.camera_annotated_sonar_ax.plot(ix, iy, '.', ms=1,
-                                                            color=label_color)
+                        self.camera_annotated_sonar_ax.plot(
+                            ix, iy, ".", ms=1, color=label_color
+                        )
 
                 # Intentionally plot the label for the last point drawn
                 self.camera_annotated_sonar_ax.text(ix, iy, label, color=label_color)
@@ -582,22 +645,31 @@ class SensorWindow(QtWidgets.QMainWindow):
         coordinates on the target to the image frame.
         """
         self.camera_annotated_camera_ax.cla()
-        self.camera_annotated_camera_ax.axis('off')
+        self.camera_annotated_camera_ax.axis("off")
         self.camera_annotated_camera_ax.imshow(camera_data, cmap="gray")
 
         if rvec is not None:
             rot, _ = cv2.Rodrigues(rvec)
-            camera_matrix = np.reshape(camera_info.K, (3,3))
-            pose_text = ("Camera -> Target: \n"
-                         "rvec = [{:.2f}, {:.2f}, {:.2f}] \n"
-                         "tvec = [{:.2f}, {:.2f}, {:.2f}] \n"
-                         "fwd = {:.2f}, right = {:.2f}, down = {:.2f}"
-                         .format(rvec[0][0], rvec[1][0], rvec[2][0],
-                                 tvec[0][0], tvec[1][0], tvec[2][0],
-                                 tvec[2][0], tvec[0][0], tvec[1][0]))
+            camera_matrix = np.reshape(camera_info.K, (3, 3))
+            pose_text = (
+                "Camera -> Target: \n"
+                "rvec = [{:.2f}, {:.2f}, {:.2f}] \n"
+                "tvec = [{:.2f}, {:.2f}, {:.2f}] \n"
+                "fwd = {:.2f}, right = {:.2f}, down = {:.2f}".format(
+                    rvec[0][0],
+                    rvec[1][0],
+                    rvec[2][0],
+                    tvec[0][0],
+                    tvec[1][0],
+                    tvec[2][0],
+                    tvec[2][0],
+                    tvec[0][0],
+                    tvec[1][0],
+                )
+            )
             self.charuco_pose_label.setText(pose_text)
-            for label, (cx, cy) in self.sonar_coords.items():
-                target_point = np.reshape([cx, cy, 0], (3,1))
+            for _label, (cx, cy) in self.sonar_coords.items():
+                target_point = np.reshape([cx, cy, 0], (3, 1))
                 # Option 1: object points relative to the board, using
                 # rvec/tvec from estimatePose to transform into camera frame
                 # image_coord, _  = cv2.projectPoints(object_points, rvec, tvec,
@@ -606,14 +678,15 @@ class SensorWindow(QtWidgets.QMainWindow):
                 # Option 2: use rvec tvec to transform points into camera frame,
                 # project only corrects for distortion
                 world_coord = tvec + rot @ target_point
-                image_coord, _ = cv2.projectPoints(world_coord, 0*rvec, 0*tvec,
-                                                   camera_matrix, camera_info.D)
+                image_coord, _ = cv2.projectPoints(
+                    world_coord, 0 * rvec, 0 * tvec, camera_matrix, camera_info.D
+                )
                 xx, yy = image_coord[0][0]
                 # don't plot points outside the FOV
                 nrows, ncols = camera_data.shape
                 if xx >= 0 and xx < ncols and yy >= 0 and yy < nrows:
-                    self.camera_annotated_camera_ax.plot(xx, yy, 'r.')
-                    ## Removed because too noisy in GUI -- only useful on saved images.
+                    self.camera_annotated_camera_ax.plot(xx, yy, "r.")
+                    # Removed because too noisy in GUI -- only useful on saved images.
                     # self.camera_annotated_camera_ax.text(xx, yy, label, color='black')
         else:
             self.charuco_pose_label.setText("Camera -> Target: None")
@@ -630,24 +703,31 @@ class SensorWindow(QtWidgets.QMainWindow):
         self.sonar_image_ax.cla()
 
         self.sonar_image_ax.imshow(
-                data, cmap='inferno', vmin=0, vmax=128,
-                extent=extent, aspect="auto",
-                interpolation="none", origin="lower")
+            data,
+            cmap="inferno",
+            vmin=0,
+            vmax=128,
+            extent=extent,
+            aspect="auto",
+            interpolation="none",
+            origin="lower",
+        )
 
         # Plot the human-provided labels
         if self.current_timestamp in self.sonar_labels:
             points = self.sonar_labels[self.current_timestamp]
-            for label, coord in points.items():
+            for _label, coord in points.items():
                 theta_deg, rr = coord
-                self.sonar_image_ax.plot(theta_deg, rr, marker='o', ms=8,
-                                         c='white', fillstyle='none')
+                self.sonar_image_ax.plot(
+                    theta_deg, rr, marker="o", ms=8, c="white", fillstyle="none"
+                )
 
         # Plot the projected location of the targets
         if rvec is not None:
             rot, _ = cv2.Rodrigues(rvec)
             # Project points in the charuco board's coordinate frame
             for label, (cx, cy) in self.sonar_coords.items():
-                target_point = np.reshape([cx, cy, 0], (3,1))
+                target_point = np.reshape([cx, cy, 0], (3, 1))
                 pt_sf = tvec + rot @ target_point  # sonar instrument frame
                 pt_if = isc.image_from_sonar3d(pt_sf)  # sonar image frame
                 th_deg = np.degrees(pt_if[0])
@@ -656,10 +736,8 @@ class SensorWindow(QtWidgets.QMainWindow):
                 theta_in_range = (th_deg >= min_th) and (th_deg <= max_th)
                 range_in_range = (rr >= min_range) and (rr <= max_range)
                 if theta_in_range and range_in_range:
-                    self.sonar_image_ax.plot(th_deg, rr, 'g.',
-                                             markersize=4)
-                    self.sonar_image_ax.text(th_deg, rr, label,
-                                             c='white', fontsize=6)
+                    self.sonar_image_ax.plot(th_deg, rr, "g.", markersize=4)
+                    self.sonar_image_ax.text(th_deg, rr, label, c="white", fontsize=6)
 
         if keep_limits:
             self.sonar_image_ax.set_xlim(xlim)
@@ -675,19 +753,25 @@ class SensorWindow(QtWidgets.QMainWindow):
         Actually plotting data, angles need to be in radians.
         """
         self.polar_sonar_ax.cla()
-        theta, radius = np.meshgrid(self.sonar_image.azimuth_angles,
-                                   self.sonar_image.ranges)
+        theta, radius = np.meshgrid(
+            self.sonar_image.azimuth_angles, self.sonar_image.ranges
+        )
         self.polar_sonar_ax.pcolormesh(
-            theta, radius, data, cmap='inferno', vmin=0, vmax=128)
-        self.polar_sonar_ax.set_thetamin(np.degrees(np.min(self.sonar_image.azimuth_angles)))
-        self.polar_sonar_ax.set_thetamax(np.degrees(np.max(self.sonar_image.azimuth_angles)))
+            theta, radius, data, cmap="inferno", vmin=0, vmax=128
+        )
+        self.polar_sonar_ax.set_thetamin(
+            np.degrees(np.min(self.sonar_image.azimuth_angles))
+        )
+        self.polar_sonar_ax.set_thetamax(
+            np.degrees(np.max(self.sonar_image.azimuth_angles))
+        )
         self.polar_sonar_ax.set_theta_zero_location("N")
         self.polar_sonar_ax.set_theta_direction(-1)
-        self.polar_sonar_ax.patch.set_facecolor('black')
+        self.polar_sonar_ax.patch.set_facecolor("black")
         # TODO: This updated the image, but with weird artifacts.
         #    self.polar_sonar_artist.set_array(sonar_matrix.flatten())
 
-        ## Commenting these out for now because the labels obscure the image when it's small.
+        # Commenting these out for now because the labels obscure the image when it's small.
         # if self.current_timestamp in self.sonar_labels:
         #     points = self.sonar_labels[self.current_timestamp]
         #     for label, coord in points.items():
@@ -698,7 +782,6 @@ class SensorWindow(QtWidgets.QMainWindow):
         self.polar_sonar_canvas.draw()
 
     def plot_sonar_targets_from_camera(self, data, rvec, tvec, cam_rvec, cam_tvec, err):
-
         self.sonar_annotated_camera_ax.cla()
 
         min_th = self.sonar_image.azimuth_angles[0]
@@ -707,30 +790,46 @@ class SensorWindow(QtWidgets.QMainWindow):
         max_range = self.sonar_image.ranges[-1]
         extent_radians = [min_th, max_th, min_range, max_range]
 
-        self.sonar_annotated_camera_ax.imshow(data, cmap='inferno',
-                                              vmin=0, vmax=128,
-                                              extent=extent_radians, aspect="auto",
-                                              interpolation="none", origin="lower")
+        self.sonar_annotated_camera_ax.imshow(
+            data,
+            cmap="inferno",
+            vmin=0,
+            vmax=128,
+            extent=extent_radians,
+            aspect="auto",
+            interpolation="none",
+            origin="lower",
+        )
 
-        target_points = np.transpose(np.array([[coord[0], coord[1], 0]
-                                               for coord in self.sonar_coords.values()]))
+        target_points = np.transpose(
+            np.array([[coord[0], coord[1], 0] for coord in self.sonar_coords.values()])
+        )
 
         if rvec is not None:
             print("Using calibration data from this frame")
             rot, _ = cv2.Rodrigues(rvec)
-            label_text = ("Sonar -> Target: \n"
-                          "rvec = [{:.2f}, {:.2f}, {:.2f}]\n"
-                          "tvec = [{:.2f}, {:.2f}, {:.2f}]\n"
-                          "fwd = {:.2f}, right = {:.2f}, down = {:.2f}"
-                          .format(rvec[0][0], rvec[1][0], rvec[2][0],
-                                  tvec[0][0], tvec[1][0], tvec[2][0],
-                                  tvec[0][0], tvec[1][0], tvec[2][0]))
+            label_text = (
+                "Sonar -> Target: \n"
+                "rvec = [{:.2f}, {:.2f}, {:.2f}]\n"
+                "tvec = [{:.2f}, {:.2f}, {:.2f}]\n"
+                "fwd = {:.2f}, right = {:.2f}, down = {:.2f}".format(
+                    rvec[0][0],
+                    rvec[1][0],
+                    rvec[2][0],
+                    tvec[0][0],
+                    tvec[1][0],
+                    tvec[2][0],
+                    tvec[0][0],
+                    tvec[1][0],
+                    tvec[2][0],
+                )
+            )
             self.sonar_pose_label.setText(label_text)
             sonar_points = tvec + rot @ target_points
             sonar_coords = isc.image_from_sonar3d(sonar_points)
-            self.sonar_annotated_camera_ax.plot(sonar_coords[0,:],
-                                                sonar_coords[1,:], 'rx',
-                                                fillstyle='none')
+            self.sonar_annotated_camera_ax.plot(
+                sonar_coords[0, :], sonar_coords[1, :], "rx", fillstyle="none"
+            )
         elif cam_rvec is not None:
             print("Using calibration data from another frame")
             # TODO: Actually *always* show the aggregate calibration?
@@ -741,45 +840,48 @@ class SensorWindow(QtWidgets.QMainWindow):
             # Final ROS YPR: -3.101167 -1.401133
             # [1.33891995, 1.32590053, 1.1214456 ]
             cam_rot, _ = cv2.Rodrigues(cam_rvec)
-            init_rvec = np.reshape([1.33891995, 1.32590053, 1.1214456], (3,1))
+            init_rvec = np.reshape([1.33891995, 1.32590053, 1.1214456], (3, 1))
             init_rot, _ = cv2.Rodrigues(init_rvec)
-            init_tvec = np.reshape([0.006632, -0.055447, 0.075904], (3,1))
-            init_sonar_points = init_tvec + init_rot @ (cam_tvec + cam_rot @ target_points)
+            init_tvec = np.reshape([0.006632, -0.055447, 0.075904], (3, 1))
+            init_sonar_points = init_tvec + init_rot @ (
+                cam_tvec + cam_rot @ target_points
+            )
             init_sonar_coords = isc.image_from_sonar3d(init_sonar_points)
-            self.sonar_annotated_camera_ax.plot(init_sonar_coords[0,:],
-                                                init_sonar_coords[1,:],
-                                                'rx', fillstyle='none')
+            self.sonar_annotated_camera_ax.plot(
+                init_sonar_coords[0, :], init_sonar_coords[1, :], "rx", fillstyle="none"
+            )
 
         # This is an ugly set of magic numbers...
         # In order to plot the "as-initialized", use the camera pose + initial
         # camera->sonar transformation.
         if cam_rvec is not None:
             cam_rot, _ = cv2.Rodrigues(cam_rvec)
-            init_rvec = np.reshape([1.2092, 1.2092, 1.2092], (3,1))
+            init_rvec = np.reshape([1.2092, 1.2092, 1.2092], (3, 1))
             init_rot, _ = cv2.Rodrigues(init_rvec)
 
             # Plot prior that camera and sonar are aligned
-            #init_tvec = np.reshape([0, 0, 0], (3,1))
-            #init_sonar_points = init_tvec + init_rot @ (cam_tvec + cam_rot @ target_points)
-            #init_sonar_coords = isc.image_from_sonar3d(init_sonar_points)
-            #self.sonar_annotated_camera_ax.plot(init_sonar_coords[0,:],
+            # init_tvec = np.reshape([0, 0, 0], (3,1))
+            # init_sonar_points = init_tvec + init_rot @ (cam_tvec + cam_rot @ target_points)
+            # init_sonar_coords = isc.image_from_sonar3d(init_sonar_points)
+            # self.sonar_annotated_camera_ax.plot(init_sonar_coords[0,:],
             #                                    init_sonar_coords[1,:],
             #                                    'go', fillstyle='none')
 
             # This uses the values from the URDF
-            init_tvec = np.reshape([0, -0.06, 0.095], (3,1))
-            init_sonar_points = init_tvec + init_rot @ (cam_tvec + cam_rot @ target_points)
+            init_tvec = np.reshape([0, -0.06, 0.095], (3, 1))
+            init_sonar_points = init_tvec + init_rot @ (
+                cam_tvec + cam_rot @ target_points
+            )
             init_sonar_coords = isc.image_from_sonar3d(init_sonar_points)
-            self.sonar_annotated_camera_ax.plot(init_sonar_coords[0,:],
-                                                init_sonar_coords[1,:],
-                                                'yo', fillstyle='none')
+            self.sonar_annotated_camera_ax.plot(
+                init_sonar_coords[0, :], init_sonar_coords[1, :], "yo", fillstyle="none"
+            )
 
             self.sonar_annotated_camera_ax.set_xlim(extent_radians[0:2])
             self.sonar_annotated_camera_ax.set_ylim(extent_radians[2:4])
 
         self.sonar_err_label.setText("Reprojection error: {:.2f}".format(err))
         self.sonar_annotated_camera_canvas.draw()
-
 
     def handle_next_button(self):
         try:
@@ -832,7 +934,7 @@ class SensorWindow(QtWidgets.QMainWindow):
         if not os.path.exists(camera_filename):
             cv2.imwrite(camera_filename, self.camera_data)
         if not os.path.exists(sonar_filename):
-            with open(sonar_filename, 'wb') as fp:
+            with open(sonar_filename, "wb") as fp:
                 # NB: Pickle does not play nicely with the rosbag API, since
                 #     rosbag relies on duck typing. You can re-load the pickled
                 #     file from the same process, but attempts to load it from a
@@ -856,17 +958,25 @@ class SensorWindow(QtWidgets.QMainWindow):
         try:
             camera_data = cv2.imread(camera_filename, cv2.IMREAD_GRAYSCALE)
         except Exception as ex:
-            print("Could not load camera data for timestamp: {}, file: {}".format(timestamp, camera_filename))
+            print(
+                "Could not load camera data for timestamp: {}, file: {}".format(
+                    timestamp, camera_filename
+                )
+            )
             print(ex)
             return
 
         try:
-            with open(sonar_filename, 'rb', buffering=0) as fp:
+            with open(sonar_filename, "rb", buffering=0) as fp:
                 sonar_image = acoustic_msgs.msg.SonarImage()
                 data = fp.readall()
                 sonar_image.deserialize(data)
         except Exception as ex:
-            print("Could not load sonar data for timestamp: {}, file: {}".format(timestamp, sonar_filename))
+            print(
+                "Could not load sonar data for timestamp: {}, file: {}".format(
+                    timestamp, sonar_filename
+                )
+            )
             print(ex)
             return
 
@@ -875,28 +985,28 @@ class SensorWindow(QtWidgets.QMainWindow):
         self.camera_data = camera_data
         self.sonar_image = sonar_image
 
-        print("load_from_timestamp: camera data shape {}".format(self.camera_data.shape))
+        print(
+            "load_from_timestamp: camera data shape {}".format(self.camera_data.shape)
+        )
 
     def handle_next_good_button(self):
         ts_array = np.array(list(self.good_timestamps))
-        future_idxs, = np.where(ts_array > self.current_timestamp)
+        (future_idxs,) = np.where(ts_array > self.current_timestamp)
         if future_idxs.size == 0:
             print("No future data has been labeled good")
             return
         next_timestamp = np.min(ts_array[future_idxs])
-        dt = next_timestamp - self.current_timestamp
 
         self.load_from_timestamp(next_timestamp)
         self.update_plots(False)
 
     def handle_prev_good_button(self):
         ts_array = np.array(list(self.good_timestamps))
-        past_idxs, = np.where(ts_array < self.current_timestamp)
+        (past_idxs,) = np.where(ts_array < self.current_timestamp)
         if past_idxs.size == 0:
             print("No previous data has been labeled good")
             return
         prev_timestamp = np.max(ts_array[past_idxs])
-        dt = self.current_timestamp - prev_timestamp
         self.load_from_timestamp(prev_timestamp)
         self.update_plots(False)
 
@@ -905,40 +1015,44 @@ class SensorWindow(QtWidgets.QMainWindow):
         self.save_state()
         self.handle_next_button()
 
-
     def handle_print_button(self):
         print("Saving plots!")
-        target_filename = "{}/{}_target.png".format(self.outdir,
-                                                    self.current_timestamp)
+        target_filename = "{}/{}_target.png".format(self.outdir, self.current_timestamp)
         self.target_fig.savefig(target_filename)
 
-        raw_camera_filename = "{}/{}_raw_camera.png".format(self.outdir,
-                                                            self.current_timestamp)
+        raw_camera_filename = "{}/{}_raw_camera.png".format(
+            self.outdir, self.current_timestamp
+        )
         self.raw_camera_fig.savefig(raw_camera_filename)
 
-        aruco_annotations_filename = ("{}/{}_aruco_annotations.png"
-                                      .format(self.outdir,
-                                              self.current_timestamp))
+        aruco_annotations_filename = "{}/{}_aruco_annotations.png".format(
+            self.outdir, self.current_timestamp
+        )
         self.charuco_annotated_camera_fig.savefig(aruco_annotations_filename)
 
-        camera_camera_filename = ("{}/{}_camera_camera.png"
-                                  .format(self.outdir, self.current_timestamp))
+        camera_camera_filename = "{}/{}_camera_camera.png".format(
+            self.outdir, self.current_timestamp
+        )
         self.camera_annotated_camera_fig.savefig(camera_camera_filename)
 
-        camera_sonar_filename = ("{}/{}_camera_sonar.png"
-                                  .format(self.outdir, self.current_timestamp))
+        camera_sonar_filename = "{}/{}_camera_sonar.png".format(
+            self.outdir, self.current_timestamp
+        )
         self.camera_annotated_sonar_fig.savefig(camera_sonar_filename)
 
-        sonar_camera_filename = ("{}/{}_sonar_camera.png"
-                                  .format(self.outdir, self.current_timestamp))
+        sonar_camera_filename = "{}/{}_sonar_camera.png".format(
+            self.outdir, self.current_timestamp
+        )
         self.sonar_annotated_camera_fig.savefig(sonar_camera_filename)
 
-        polar_sonar_filename = ("{}/{}_polar_sonar.png"
-                                .format(self.outdir, self.current_timestamp))
+        polar_sonar_filename = "{}/{}_polar_sonar.png".format(
+            self.outdir, self.current_timestamp
+        )
         self.polar_sonar_fig.savefig(polar_sonar_filename)
 
-        raw_sonar_filename = ("{}/{}_raw_sonar.png"
-                              .format(self.outdir, self.current_timestamp))
+        raw_sonar_filename = "{}/{}_raw_sonar.png".format(
+            self.outdir, self.current_timestamp
+        )
         self.sonar_image_fig.savefig(raw_sonar_filename)
 
     def handle_remove_label_button(self):
@@ -969,7 +1083,10 @@ class SensorWindow(QtWidgets.QMainWindow):
         If this mouse release did not correspond to a drag, it's probably meant
         to label the image (rather than resize), so pop up dialog input a label.
         """
-        if abs(self.click_event.x - event.x) > 2 or abs(self.click_event.y - event.y) > 2:
+        if (
+            abs(self.click_event.x - event.x) > 2
+            or abs(self.click_event.y - event.y) > 2
+        ):
             return
         dialog = EnterPointDialog(lambda x, event=event: self.add_point(event, x))
         dialog.exec_()
@@ -990,13 +1107,12 @@ class SensorWindow(QtWidgets.QMainWindow):
     def update_good_label(self):
         palette = QtGui.QPalette()
         if self.current_timestamp in self.good_timestamps:
-            palette.setColor(QtGui.QPalette.Window, QtGui.QColor('green'))
+            palette.setColor(QtGui.QPalette.Window, QtGui.QColor("green"))
             self.good_label.setText("label: Good")
         else:
-            palette.setColor(QtGui.QPalette.Window, QtGui.QColor('gray'))
+            palette.setColor(QtGui.QPalette.Window, QtGui.QColor("gray"))
             self.good_label.setText("label: Unknown")
         self.good_label.setPalette(palette)
-
 
     def get_plottable_sonar(self):
         # type: None -> (np.ndarray, List]
@@ -1007,20 +1123,24 @@ class SensorWindow(QtWidgets.QMainWindow):
         * sonar_matrix: intensities
         * extent_degrees: [min_th, max_th, min_range, max_range]
         """
-        assert(self.sonar_image.data_size == 1)
+        assert self.sonar_image.data_size == 1
         # Convert from bytes in message field to numpy array
         n_ranges = len(self.sonar_image.ranges)
         n_angles = len(self.sonar_image.azimuth_angles)
-        sonar_matrix = np.array([bb for bb in self.sonar_image.intensities])
+        sonar_matrix = np.array(
+            [bb for bb in self.sonar_image.intensities]  # noqa: C416
+        )
         sonar_matrix = np.reshape(sonar_matrix, (n_ranges, n_angles))
 
         # Annoyingly, polar plots in matplotlib live in degrees,
         # So before plotting, I'm converting everything to degrees.
         # This includes the labeled points...
-        extent_degrees = [np.degrees(self.sonar_image.azimuth_angles[0]),
-                          np.degrees(self.sonar_image.azimuth_angles[-1]),
-                          self.sonar_image.ranges[0],
-                          self.sonar_image.ranges[-1]]
+        extent_degrees = [
+            np.degrees(self.sonar_image.azimuth_angles[0]),
+            np.degrees(self.sonar_image.azimuth_angles[-1]),
+            self.sonar_image.ranges[0],
+            self.sonar_image.ranges[-1],
+        ]
 
         return sonar_matrix, extent_degrees
 
@@ -1051,7 +1171,9 @@ class SensorWindow(QtWidgets.QMainWindow):
             return None, None, None, None, None, None
 
         labeled_points = self.sonar_labels[self.current_timestamp]
-        sonar_points, target_points = isc.get_sonar_target_correspondences(labeled_points)
+        sonar_points, target_points = isc.get_sonar_target_correspondences(
+            labeled_points
+        )
 
         # Transform from target's coordinate frame to camera coordinate frame
         camera_rot, _ = cv2.Rodrigues(camera_rvec)
@@ -1063,9 +1185,14 @@ class SensorWindow(QtWidgets.QMainWindow):
         init_rvec = (1.2092, 1.2092, 1.2092)
         init_tvec = (0, -0.06, 0.095)  # I think this is from the CAD drawing
 
-        cs_err, cs_rvec, cs_tvec = isc.calibrate_sonar(sonar_points, camera_points,
-                                                       range_resolution, angle_resolution,
-                                                       init_rvec, init_tvec)
+        cs_err, cs_rvec, cs_tvec = isc.calibrate_sonar(
+            sonar_points,
+            camera_points,
+            range_resolution,
+            angle_resolution,
+            init_rvec,
+            init_tvec,
+        )
 
         cs_rot, _ = cv2.Rodrigues(cs_rvec)
         yaw, pitch, roll = tf.transformations.euler_from_matrix(np.transpose(cs_rot))
@@ -1084,16 +1211,23 @@ class SensorWindow(QtWidgets.QMainWindow):
 
     def update_plots(self, keep_limits=True):
         print("Showing sonar data at timestamp: {}".format(self.current_timestamp))
-        self.timestamp_label.setText("Sonar timestamp: {:02f}"
-                                     .format(self.current_timestamp))
+        self.timestamp_label.setText(
+            "Sonar timestamp: {:02f}".format(self.current_timestamp)
+        )
 
         self.update_good_label()
 
-        cc = charuco_utils.detect_charuco_board(self.aruco_dict,
-                                                self.charuco_board,
-                                                self.camera_data,
-                                                self.camera_info)
-        aruco_corners, aruco_ids, charuco_corners, charuco_ids, camera_rvec, camera_tvec = cc
+        cc = charuco_utils.detect_charuco_board(
+            self.aruco_dict, self.charuco_board, self.camera_data, self.camera_info
+        )
+        (
+            aruco_corners,
+            aruco_ids,
+            charuco_corners,
+            charuco_ids,
+            camera_rvec,
+            camera_tvec,
+        ) = cc
         # Save these! The current timestamp is actually the SONAR's header
         # stamp, but that's what we're using to index into the sensor pairs.
         if camera_rvec is not None:
@@ -1103,24 +1237,31 @@ class SensorWindow(QtWidgets.QMainWindow):
         # Update the figures
 
         self.plot_raw_camera_data(self.camera_data)
-        self.plot_charuco_detections(self.camera_data, aruco_corners, aruco_ids,
-                                     charuco_corners, charuco_ids)
-        self.plot_camera_targets_from_camera(self.camera_data, self.camera_info,
-                                             camera_rvec, camera_tvec)
+        self.plot_charuco_detections(
+            self.camera_data, aruco_corners, aruco_ids, charuco_corners, charuco_ids
+        )
+        self.plot_camera_targets_from_camera(
+            self.camera_data, self.camera_info, camera_rvec, camera_tvec
+        )
 
         sonar_matrix, extent_degrees = self.get_plottable_sonar()
 
         cc = self.calibrate_sonar(camera_rvec, camera_tvec)
         sonar_points, target_points, cs_rvec, cs_tvec, sonar_rvec, sonar_tvec = cc
 
-        self.plot_sonar_image(sonar_matrix, extent_degrees, sonar_rvec, sonar_tvec,
-                              keep_limits=keep_limits)
+        self.plot_sonar_image(
+            sonar_matrix,
+            extent_degrees,
+            sonar_rvec,
+            sonar_tvec,
+            keep_limits=keep_limits,
+        )
         self.plot_polar_sonar_image(sonar_matrix)
         if sonar_rvec is not None:
             rres, ares = isc.get_sonar_resolution(self.sonar_image)
-            sonar_err = isc.calc_projection_error(target_points, sonar_points,
-                                                  sonar_rvec, sonar_tvec,
-                                                  rres, ares)
+            sonar_err = isc.calc_projection_error(
+                target_points, sonar_points, sonar_rvec, sonar_tvec, rres, ares
+            )
         else:
             sonar_err = -1.0
 
@@ -1128,11 +1269,13 @@ class SensorWindow(QtWidgets.QMainWindow):
             cs_rotation = None
         else:
             cs_rotation, _ = cv2.Rodrigues(cs_rvec)
-        self.plot_camera_targets_from_sonar(self.camera_data, self.camera_info,
-                                            cs_rotation, cs_tvec)
+        self.plot_camera_targets_from_sonar(
+            self.camera_data, self.camera_info, cs_rotation, cs_tvec
+        )
 
-        self.plot_sonar_targets_from_camera(sonar_matrix, sonar_rvec, sonar_tvec,
-                                            camera_rvec, camera_tvec, sonar_err)
+        self.plot_sonar_targets_from_camera(
+            sonar_matrix, sonar_rvec, sonar_tvec, camera_rvec, camera_tvec, sonar_err
+        )
 
     def setup_callbacks(self):
         pass
@@ -1157,7 +1300,7 @@ class SensorWindow(QtWidgets.QMainWindow):
                 # Intentionally not trying to recover, since we don't wan't
                 # to accidentally overwrite a file that the human has
                 # already started!
-                raise(ex)
+                raise (ex)
         else:
             return set(), set(), {}
 
@@ -1173,9 +1316,14 @@ class SensorWindow(QtWidgets.QMainWindow):
         """
         filename = "{}/calibration_labels.pkl".format(self.outdir)
         with open(filename, "wb") as fp:
-            pickle.dump({'good_timestamps': self.good_timestamps,
-                         'skip_timestamps': self.skip_timestamps,
-                         'sonar_labels': self.sonar_labels}, fp)
+            pickle.dump(
+                {
+                    "good_timestamps": self.good_timestamps,
+                    "skip_timestamps": self.skip_timestamps,
+                    "sonar_labels": self.sonar_labels,
+                },
+                fp,
+            )
 
         cam_filename = "{}/camera_poses.pkl".format(self.outdir)
         with open(cam_filename, "wb") as fp:
@@ -1185,8 +1333,10 @@ class SensorWindow(QtWidgets.QMainWindow):
 if __name__ == "__main__":
     description = "GUI for manually labeling imaging sonar calibration data"
     parser = argparse.ArgumentParser(description=description)
-    outdir_help = ("name of file to save manually generated labels. If file "
-                   "already exists, will resume from previous session")
+    outdir_help = (
+        "name of file to save manually generated labels. If file "
+        "already exists, will resume from previous session"
+    )
     parser.add_argument("outdir", help=outdir_help)
     parser.add_argument("bagfile", help="Path to single bagfile")
 
@@ -1198,9 +1348,10 @@ if __name__ == "__main__":
     except Exception as ex:
         print("Could not create directory: {}".format(args.outdir))
         print("")
-        raise(ex)
+        raise (ex)
 
     import signal
+
     signal.signal(signal.SIGINT, signal.SIG_DFL)
 
     # sensor_msgs/CameraInfo
@@ -1211,8 +1362,12 @@ if __name__ == "__main__":
     sonar_image_topic = "/raven/oculus/sonar_image"
 
     app = QtWidgets.QApplication(sys.argv)
-    window = SensorWindow(args.outdir, args.bagfile, camera_info_topic,
-            camera_image_topic, sonar_image_topic)
+    window = SensorWindow(
+        args.outdir,
+        args.bagfile,
+        camera_info_topic,
+        camera_image_topic,
+        sonar_image_topic,
+    )
     window.show()
     sys.exit(app.exec_())
-
