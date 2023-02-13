@@ -7,7 +7,3 @@ repositories:
     type: git
     url: git@github.com:apl-ocean-engineering/hydrographic_msgs.git
     version: main
-  imaging_sonar_calibration:
-    type: git
-    url: git@gitlab.com:apl-ocean-engineering/imaging_sonar_calibration.git
-    version: main
