@@ -53,7 +53,7 @@ from matplotlib.backends.backend_qt5agg import NavigationToolbar2QT
 
 import imaging_sonar_calibration as isc
 
-import acoustic_msgs.msg
+import marine_acoustic_msgs.msg
 
 import charuco_utils
 
@@ -968,7 +968,7 @@ class SensorWindow(QtWidgets.QMainWindow):
 
         try:
             with open(sonar_filename, "rb", buffering=0) as fp:
-                sonar_image = acoustic_msgs.msg.SonarImage()
+                sonar_image = marine_acoustic_msgs.msg.SonarImage()
                 data = fp.readall()
                 sonar_image.deserialize(data)
         except Exception as ex:
@@ -1358,7 +1358,7 @@ if __name__ == "__main__":
     camera_info_topic = "/raven/stereo/left/camera_info"
     # sensor_msgs/Image
     camera_image_topic = "/raven/stereo/left/image_raw"
-    # acoustic_msgs/SonarImage
+    # marine_acoustic_msgs/SonarImage
     sonar_image_topic = "/raven/oculus/sonar_image"
 
     app = QtWidgets.QApplication(sys.argv)

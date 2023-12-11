@@ -322,7 +322,7 @@ def calc_projection_error(
 
 
 def get_sonar_resolution(sonar_image):
-    # type: acoustic_msgs.SonarImage -> (Float, Float)
+    # type: marine_acoustic_msgs.SonarImage -> (Float, Float)
     """
     ONLY USED for converting angle errors into pixels.
 

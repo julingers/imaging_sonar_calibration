@@ -2,9 +2,9 @@ cmake_minimum_required(VERSION 3.0.2)
 project(imaging_sonar_calibration)
 
 find_package(catkin REQUIRED COMPONENTS
-  acoustic_msgs
   charuco_utils
   cv_bridge
+  marine_acoustic_msgs
   rosbag
   rospy
   sensor_msgs

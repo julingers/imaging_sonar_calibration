@@ -21,8 +21,8 @@
   <exec_depend>rosbag</exec_depend>
   <exec_depend>rospy</exec_depend>
 
-  <depend>acoustic_msgs</depend>
   <depend>charuco_utils</depend>
+  <depend>marine_acoustic_msgs</depend>
   <depend>sensor_msgs</depend>
   <depend>tf</depend>
 
