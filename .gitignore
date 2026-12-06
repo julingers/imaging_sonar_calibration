@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Packaging / distribution
+build/
+dist/
+*.egg-info/
+.eggs/
+develop-eggs/
+wheels/
+
+# Catkin artifacts
+devel/
+install/
+logs/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# ROS bag temp files
+*.bag.active
+*.bag.orig
