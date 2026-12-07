@@ -16,6 +16,29 @@ an imaging sonar and a camera.
 
 `rosrun imaging_sonar_calibration sonar_calibration_gui.py my_calibration raven_2021-04-02-00-43-16.bag`
 
+### Joint extrinsic calibration after labeling
+
+After marking frames Good in the GUI, reuse the existing `calibrate_sonar`
+solver across all valid Good frames:
+
+```bash
+rosrun imaging_sonar_calibration calibrate_extrinsics.py /path/to/labels
+```
+
+This creates `labels/extrinsics.yaml` with camera-to-sonar R, t (meters), a 4x4
+transform, and training residuals. Existing files are never overwritten.
+Use `--output /path/to/result.yaml` for another output. To combine multiple
+label directories, pass them together and specify `--output`; the physical
+installation and board definitions must be unchanged, with matching sonar
+resolutions. At least three valid Good frames and six total points are required.
+
+`--init-rvec RX RY RZ` sets the initial Rodrigues rotation vector in radians;
+`--init-tvec TX TY TZ` sets the initial translation in meters. Defaults match
+the GUI initial guess, not a measured transform for your equipment. Verify
+stability with multiple reasonable initial guesses and independent poses.
+The reported residuals are training errors, and the original solver does not
+expose its optimizer convergence status through its return values.
+
 ### Generate GUI bags from Oculus data
 
 Build and source the containing ROS Noetic catkin workspace, then run:

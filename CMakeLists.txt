@@ -18,6 +18,7 @@ catkin_package()
 catkin_install_python(PROGRAMS
   scripts/sonar_calibration_gui.py
   scripts/data_gen_bags.py
+  scripts/calibrate_extrinsics.py
   DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION}
 )
 
