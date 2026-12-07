@@ -58,6 +58,12 @@ import marine_acoustic_msgs.msg
 import charuco_utils
 
 
+def bin_edges(centers):
+    centers = np.asarray(centers, dtype=float)
+    mid = (centers[:-1] + centers[1:]) / 2
+    return np.r_[2 * centers[0] - mid[0], mid, 2 * centers[-1] - mid[-1]]
+
+
 class NavigationToolbar(NavigationToolbar2QT):
     """
     Only display relevant buttons.
@@ -702,15 +708,14 @@ class SensorWindow(QtWidgets.QMainWindow):
         ylim = self.sonar_image_ax.get_ylim()
         self.sonar_image_ax.cla()
 
-        self.sonar_image_ax.imshow(
+        self.sonar_image_ax.pcolormesh(
+            np.degrees(bin_edges(self.sonar_image.azimuth_angles)),
+            bin_edges(self.sonar_image.ranges),
             data,
             cmap="inferno",
             vmin=0,
             vmax=128,
-            extent=extent,
-            aspect="auto",
-            interpolation="none",
-            origin="lower",
+            shading="flat",
         )
 
         # Plot the human-provided labels
@@ -754,10 +759,10 @@ class SensorWindow(QtWidgets.QMainWindow):
         """
         self.polar_sonar_ax.cla()
         theta, radius = np.meshgrid(
-            self.sonar_image.azimuth_angles, self.sonar_image.ranges
+            bin_edges(self.sonar_image.azimuth_angles), bin_edges(self.sonar_image.ranges)
         )
         self.polar_sonar_ax.pcolormesh(
-            theta, radius, data, cmap="inferno", vmin=0, vmax=128
+            theta, radius, data, cmap="inferno", vmin=0, vmax=128, shading="flat"
         )
         self.polar_sonar_ax.set_thetamin(
             np.degrees(np.min(self.sonar_image.azimuth_angles))
@@ -790,15 +795,14 @@ class SensorWindow(QtWidgets.QMainWindow):
         max_range = self.sonar_image.ranges[-1]
         extent_radians = [min_th, max_th, min_range, max_range]
 
-        self.sonar_annotated_camera_ax.imshow(
+        self.sonar_annotated_camera_ax.pcolormesh(
+            bin_edges(self.sonar_image.azimuth_angles),
+            bin_edges(self.sonar_image.ranges),
             data,
             cmap="inferno",
             vmin=0,
             vmax=128,
-            extent=extent_radians,
-            aspect="auto",
-            interpolation="none",
-            origin="lower",
+            shading="flat",
         )
 
         target_points = np.transpose(
@@ -1130,7 +1134,8 @@ class SensorWindow(QtWidgets.QMainWindow):
         sonar_matrix = np.array(
             [bb for bb in self.sonar_image.intensities]  # noqa: C416
         )
-        sonar_matrix = np.reshape(sonar_matrix, (n_ranges, n_angles))
+        # SonarImage specifies all range bins of one beam consecutively.
+        sonar_matrix = np.reshape(sonar_matrix, (n_angles, n_ranges)).T
 
         # Annoyingly, polar plots in matplotlib live in degrees,
         # So before plotting, I'm converting everything to degrees.
