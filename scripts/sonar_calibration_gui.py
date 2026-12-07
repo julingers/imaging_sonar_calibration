@@ -1119,7 +1119,6 @@ class SensorWindow(QtWidgets.QMainWindow):
         self.good_label.setPalette(palette)
 
     def get_plottable_sonar(self):
-        # type: None -> (np.ndarray, List]
         """
         Reshape the most recent sonar image into the right format to
         sent to plt.imshow, and determine the appropriate extent.
@@ -1154,7 +1153,6 @@ class SensorWindow(QtWidgets.QMainWindow):
     # There are several different ways of doing the minimization, so pull them
     # out into their own functions.
     def calibrate_sonar(self, camera_rvec, camera_tvec):
-        # type: None ->
         """
         I've found that its more stable to direcly solve for the camera->sonar
         transformation than to try to solve for the sonar->board transform
@@ -1360,11 +1358,11 @@ if __name__ == "__main__":
     signal.signal(signal.SIGINT, signal.SIG_DFL)
 
     # sensor_msgs/CameraInfo
-    camera_info_topic = "/raven/stereo/left/camera_info"
+    camera_info_topic = "/usb_cam/camera_info"
     # sensor_msgs/Image
-    camera_image_topic = "/raven/stereo/left/image_raw"
+    camera_image_topic = "/usb_cam/image_raw"
     # marine_acoustic_msgs/SonarImage
-    sonar_image_topic = "/raven/oculus/sonar_image"
+    sonar_image_topic = "/oculus/sonar_image"
 
     app = QtWidgets.QApplication(sys.argv)
     window = SensorWindow(

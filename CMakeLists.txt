@@ -17,5 +17,10 @@ catkin_package()
 
 catkin_install_python(PROGRAMS
   scripts/sonar_calibration_gui.py
+  scripts/data_gen_bags.py
   DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION}
+)
+
+install(DIRECTORY config/
+  DESTINATION ${CATKIN_PACKAGE_SHARE_DESTINATION}/config
 )
