@@ -1,0 +1,58 @@
+# Underwater calibration from sonar_camera_20261203, 640x480 raw images.
+# Model: plumb_bob; D order: k1, k2, p1, p2, k3.
+# 305 training views; training RMS 1.6720 px; held-out median RMS 1.5933 px.
+image_width: 640
+image_height: 480
+camera_name: usb_cam
+camera_matrix:
+  rows: 3
+  cols: 3
+  data:
+  - 645.8841697275584
+  - 0.0
+  - 317.1911372622173
+  - 0.0
+  - 650.6490301586749
+  - 255.77788219574944
+  - 0.0
+  - 0.0
+  - 1.0
+distortion_model: plumb_bob
+distortion_coefficients:
+  rows: 1
+  cols: 5
+  data:
+  - -0.37606803365069763
+  - 0.4053923533228556
+  - -0.007028374326658751
+  - -0.0007206008656056314
+  - -0.5563715180014057
+rectification_matrix:
+  rows: 3
+  cols: 3
+  data:
+  - 1.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 1.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 1.0
+projection_matrix:
+  rows: 3
+  cols: 4
+  data:
+  - 645.8841697275584
+  - 0.0
+  - 317.1911372622173
+  - 0.0
+  - 0.0
+  - 650.6490301586749
+  - 255.77788219574944
+  - 0.0
+  - 0.0
+  - 0.0
+  - 1.0
+  - 0.0
