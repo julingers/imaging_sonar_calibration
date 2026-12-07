@@ -1,0 +1,296 @@
+transform: camera_to_sonar
+equation: P_sonar = R * P_camera + t
+rotation_matrix:
+- - 0.006349283419260887
+  - -0.24323942941648513
+  - 0.9699454967044305
+- - 0.9999532963913288
+  - -0.005523310329971276
+  - -0.007930830922048604
+- - 0.007286400769734247
+  - 0.9699505518427944
+  - 0.2431930001946625
+translation_m:
+- 0.02088977872751878
+- 0.0004345095279004755
+- 0.04181522023710968
+rodrigues_vector_rad:
+- 1.034286015721367
+- 1.0181857006185215
+- 1.31490063499732
+transform_matrix:
+- - 0.006349283419260887
+  - -0.24323942941648513
+  - 0.9699454967044305
+  - 0.02088977872751878
+- - 0.9999532963913288
+  - -0.005523310329971276
+  - -0.007930830922048604
+  - 0.0004345095279004755
+- - 0.007286400769734247
+  - 0.9699505518427944
+  - 0.2431930001946625
+  - 0.04181522023710968
+- - 0.0
+  - 0.0
+  - 0.0
+  - 1.0
+initial_rodrigues_vector_rad:
+- 1.2092
+- 1.2092
+- 1.2092
+initial_translation_m:
+- 0
+- -0.06
+- 0.095
+training_frames: 22
+training_points: 165
+optimization_objective: 330.75956605393856
+objective_definition: sum of per-point normalized angle/range residual norms; not
+  pixel RMS
+convergence_status: not exposed by the existing calibrate_sonar API
+range_resolution_m: 0.0025100000249573804
+angle_resolution_rad: 0.004440172311144566
+training_residuals:
+  range_rmse_m: 0.0032536767456204764
+  range_mae_m: 0.0025651006186314233
+  angle_rmse_deg: 0.4919109525332861
+  angle_mae_deg: 0.39011980742640534
+per_frame:
+- directory: /jl/data/sonar_camera_20261203/labels
+  timestamp: 1796297669.3711994
+  points: 17
+  range_rmse_m: 0.003167332835039265
+  range_mae_m: 0.0028452953705161497
+  angle_rmse_deg: 0.3732453793951851
+  angle_mae_deg: 0.33752559542308785
+- directory: /jl/data/sonar_camera_20261203/labels
+  timestamp: 1796297669.4712074
+  points: 18
+  range_rmse_m: 0.0035946732430110198
+  range_mae_m: 0.002711171683094488
+  angle_rmse_deg: 0.4599991848145139
+  angle_mae_deg: 0.36521752256569745
+- directory: /jl/data/sonar_camera_20261203/labels
+  timestamp: 1796297669.8712218
+  points: 9
+  range_rmse_m: 0.0029430311936814516
+  range_mae_m: 0.0022479965970929605
+  angle_rmse_deg: 0.48876556672674837
+  angle_mae_deg: 0.3952482466209875
+- directory: /jl/data/sonar_camera_20261203/labels
+  timestamp: 1796297673.5712602
+  points: 12
+  range_rmse_m: 0.0020725159244511858
+  range_mae_m: 0.0018843119338131376
+  angle_rmse_deg: 0.47035662588800004
+  angle_mae_deg: 0.34970177401701
+- directory: /jl/data/sonar_camera_20261203/labels
+  timestamp: 1796297673.6712286
+  points: 9
+  range_rmse_m: 0.001586325199211029
+  range_mae_m: 0.0012503367362927615
+  angle_rmse_deg: 0.4794738555376426
+  angle_mae_deg: 0.3907771199587515
+- directory: /jl/data/sonar_camera_20261203/labels
+  timestamp: 1796297676.171743
+  points: 6
+  range_rmse_m: 0.0023967089616357263
+  range_mae_m: 0.002007848068105907
+  angle_rmse_deg: 0.3831745283737862
+  angle_mae_deg: 0.3040437595673135
+- directory: /jl/data/sonar_camera_20261203/labels
+  timestamp: 1796297676.7718158
+  points: 4
+  range_rmse_m: 0.001376460667013571
+  range_mae_m: 0.0011035551145576195
+  angle_rmse_deg: 0.4073045597665699
+  angle_mae_deg: 0.36225963573099057
+- directory: /jl/data/sonar_camera_20261203/labels
+  timestamp: 1796297677.8714108
+  points: 4
+  range_rmse_m: 0.0009377634348753284
+  range_mae_m: 0.0007262485903066773
+  angle_rmse_deg: 0.44147463336218584
+  angle_mae_deg: 0.34768518145178084
+- directory: /jl/data/sonar_camera_20261203/labels
+  timestamp: 1796297678.071397
+  points: 10
+  range_rmse_m: 0.0015686636307389332
+  range_mae_m: 0.001302815569097182
+  angle_rmse_deg: 0.6253810837411992
+  angle_mae_deg: 0.538357220346561
+- directory: /jl/data/sonar_camera_20261203/labels
+  timestamp: 1796297679.471401
+  points: 6
+  range_rmse_m: 0.0039451945797740326
+  range_mae_m: 0.0035889235059297273
+  angle_rmse_deg: 0.3425711411355074
+  angle_mae_deg: 0.3080377172780921
+- directory: /jl/data/sonar_camera_20261203/labels
+  timestamp: 1796297679.5713863
+  points: 6
+  range_rmse_m: 0.0032936019147270274
+  range_mae_m: 0.002688190431410923
+  angle_rmse_deg: 0.5075910655734985
+  angle_mae_deg: 0.48191081340362163
+- directory: /jl/data/sonar_camera_20261203/labels
+  timestamp: 1796297680.171189
+  points: 4
+  range_rmse_m: 0.0016774914151822216
+  range_mae_m: 0.0015294099767054203
+  angle_rmse_deg: 0.5493737931818528
+  angle_mae_deg: 0.46429413343497516
+- directory: /jl/data/sonar_camera_20261203/labels
+  timestamp: 1796297680.87142
+  points: 6
+  range_rmse_m: 0.006131038634299175
+  range_mae_m: 0.006011040332915256
+  angle_rmse_deg: 0.5086029205966208
+  angle_mae_deg: 0.42947150302649134
+- directory: /jl/data/sonar_camera_20261203/labels
+  timestamp: 1796297681.1714165
+  points: 4
+  range_rmse_m: 0.004876911116403543
+  range_mae_m: 0.004605438329468359
+  angle_rmse_deg: 0.4013677638626272
+  angle_mae_deg: 0.3454767094423094
+- directory: /jl/data/sonar_camera_20261203/labels
+  timestamp: 1796297681.271449
+  points: 6
+  range_rmse_m: 0.003437246374561729
+  range_mae_m: 0.002873881260600878
+  angle_rmse_deg: 0.23036113809232583
+  angle_mae_deg: 0.18880647278230578
+- directory: /jl/data/sonar_camera_20261203/labels
+  timestamp: 1796297683.0713754
+  points: 9
+  range_rmse_m: 0.0016833454860543894
+  range_mae_m: 0.001338046258605489
+  angle_rmse_deg: 0.32279955164124396
+  angle_mae_deg: 0.23419272741724326
+- directory: /jl/data/sonar_camera_20261203/labels
+  timestamp: 1796297683.7714193
+  points: 6
+  range_rmse_m: 0.004206155000419468
+  range_mae_m: 0.0032935771258061908
+  angle_rmse_deg: 0.4101764907287168
+  angle_mae_deg: 0.3099523226336655
+- directory: /jl/data/sonar_camera_20261203/labels
+  timestamp: 1796297685.671178
+  points: 6
+  range_rmse_m: 0.0032058194917488
+  range_mae_m: 0.0024337604213364727
+  angle_rmse_deg: 0.637825332489228
+  angle_mae_deg: 0.48931046590309696
+- directory: /jl/data/sonar_camera_20261203/labels
+  timestamp: 1796297686.9714117
+  points: 4
+  range_rmse_m: 0.0033675980124959013
+  range_mae_m: 0.0024647406188910426
+  angle_rmse_deg: 0.5418771031108193
+  angle_mae_deg: 0.3969646964177226
+- directory: /jl/data/sonar_camera_20261203/labels
+  timestamp: 1796297687.7717533
+  points: 4
+  range_rmse_m: 0.005163794448502113
+  range_mae_m: 0.004138242232714473
+  angle_rmse_deg: 0.7276876411982485
+  angle_mae_deg: 0.6603026175856392
+- directory: /jl/data/sonar_camera_20261203/labels
+  timestamp: 1796297694.871244
+  points: 9
+  range_rmse_m: 0.003907275397093091
+  range_mae_m: 0.0037168235197038405
+  angle_rmse_deg: 0.5673288150960206
+  angle_mae_deg: 0.3912638744796317
+- directory: /jl/data/sonar_camera_20261203/labels
+  timestamp: 1796297695.8712044
+  points: 6
+  range_rmse_m: 0.003588817504411535
+  range_mae_m: 0.002966316208419676
+  angle_rmse_deg: 0.8256577280311957
+  angle_mae_deg: 0.7329093775335654
+skipped_frames: []
+board_target_coordinates_m:
+  A1:
+  - 0.06750000268220901
+  - 0.3375000134110451
+  - 0.0
+  A2:
+  - 0.1575000062584877
+  - 0.3375000134110451
+  - 0.0
+  A3:
+  - 0.02250000089406967
+  - 0.29250001162290573
+  - 0.0
+  A4:
+  - 0.11250000447034836
+  - 0.29250001162290573
+  - 0.0
+  A5:
+  - 0.06750000268220901
+  - 0.2475000098347664
+  - 0.0
+  B1:
+  - 0.3375000134110451
+  - 0.3375000134110451
+  - 0.0
+  B2:
+  - 0.42750001698732376
+  - 0.3375000134110451
+  - 0.0
+  B3:
+  - 0.3825000151991844
+  - 0.29250001162290573
+  - 0.0
+  B4:
+  - 0.4725000187754631
+  - 0.29250001162290573
+  - 0.0
+  B5:
+  - 0.42750001698732376
+  - 0.2475000098347664
+  - 0.0
+  C1:
+  - 0.02250000089406967
+  - 0.11250000447034836
+  - 0.0
+  C2:
+  - 0.11250000447034836
+  - 0.11250000447034836
+  - 0.0
+  C3:
+  - 0.06750000268220901
+  - 0.06750000268220901
+  - 0.0
+  C4:
+  - 0.02250000089406967
+  - 0.02250000089406967
+  - 0.0
+  C5:
+  - 0.11250000447034836
+  - 0.02250000089406967
+  - 0.0
+  D1:
+  - 0.3825000151991844
+  - 0.11250000447034836
+  - 0.0
+  D2:
+  - 0.4725000187754631
+  - 0.11250000447034836
+  - 0.0
+  D3:
+  - 0.42750001698732376
+  - 0.06750000268220901
+  - 0.0
+  D4:
+  - 0.3825000151991844
+  - 0.02250000089406967
+  - 0.0
+  D5:
+  - 0.4725000187754631
+  - 0.02250000089406967
+  - 0.0
+validation: All valid Good frames used for fitting; no independent holdout validation
